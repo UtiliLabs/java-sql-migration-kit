@@ -4,6 +4,29 @@
 
 ## 1. 실행 환경 및 기본 사용
 
+[설치 및 무결성 확인](#설치-및-무결성-확인)을 마쳤다면 `jsm.jar`가 있는 폴더에서 실행하세요.
+
+### 폴더 전체를 Oracle에서 PostgreSQL로 바꾸기
+
+`project`를 작업할 폴더 경로로 바꾸고 **아래 한 줄만 실행하세요.** 하위 폴더까지 찾아 검증된 변경을 **원본 파일에 직접 반영**합니다.
+
+```shell
+java -jar jsm.jar c -s "project" -f oracle -t postgresql -A
+```
+
+**SQL 파일 하나만 바꾸려면** 위 명령의 `"project"` 자리에 `"project/orders.sql"`을 넣으세요. 주변 파일은 건드리지 않습니다.
+
+<details>
+<summary>파일 하나만 변환하는 명령 복사하기</summary>
+
+```shell
+java -jar jsm.jar c -s "project/orders.sql" -f oracle -t postgresql -A
+```
+
+</details>
+
+`-A`를 빼면 원본을 수정하지 않고 결과를 미리 볼 수 있습니다. 검토가 필요한 SQL이 있으면 기본적으로 전체 적용을 보류합니다.
+
 Java 8 이상, Windows/Linux/macOS에서 독립 실행형 JAR를 사용합니다. 정적 분석에는 DB, Git, Java 프로젝트의 빌드, 프레임워크, 인터넷 연결이 필요하지 않습니다. 기본 인코딩은 UTF-8입니다.
 
 ### 설치 및 무결성 확인
@@ -27,8 +50,9 @@ sha256sum -c SHA256SUMS.txt && cp java-sql-migration-kit-0.1.0.jar jsm.jar
 
 체크섬이 일치하지 않으면 실행을 중단하고 같은 릴리즈에서 두 파일을 다시 받습니다. 버전을 바꿀 때는 새 폴더를 사용하고 기존 계획과 백업을 보관하세요. 이전 버전으로 생성한 계획은 해당 버전으로 처리하거나 새 버전에서 다시 생성합니다.
 
-### 실행 확인
+### 실행 확인이 필요할 때
 
+아래 명령은 각각 독립된 예제입니다. 필요한 명령만 선택하세요.
 
 ```powershell
 java -version
@@ -40,17 +64,6 @@ java -jar jsm.jar convert --source "C:\dev\project" --from oracle --to postgresq
 ```
 
 Linux/macOS에서는 경로만 `/home/user/project` 등의 실제 경로로 바꿉니다. `--source`는 디렉터리 또는 하나의 파일입니다. 결과는 기본적으로 실행 디렉터리의 `.jsm/runs/<run-id>`에 저장되며 `--output`으로 새 작업 디렉터리를 지정할 수 있습니다. 출력 경로의 기존 계획을 덮어쓰지 않습니다.
-
-### 한 번에 변환하고 원본에 적용하기
-
-`project` 폴더와 하위 폴더를 대상으로 다음 두 명령 중 **하나만** 실행하세요. `-A`는 `--apply`의 단축어입니다.
-
-```shell
-java -jar jsm.jar c -s project -f oracle -t postgresql -A
-java -jar jsm.jar convert --source project --from oracle --to postgresql --apply
-```
-
-JSM이 계획 생성과 검증을 거쳐 변경이 필요한 원본 파일만 수정합니다. 별도로 `verify`나 `apply`를 실행할 필요가 없습니다. `-A`를 생략하면 기본값은 미리보기입니다. 검토가 필요한 항목이 있으면 기본적으로 전체 적용을 차단합니다.
 
 **실제 반영 여부는 마지막 적용 상태와 변경 파일 수로 확인하세요.** 진행률 100%는 해당 단계의 처리가 끝났다는 뜻입니다. `APPLIED`는 원본에 반영됐다는 뜻입니다. Windows 로컬 NTFS와 Linux의 안전한 원자적 교체를 지원하는 경로에서 원본을 바로 수정합니다. 파일을 옮길 필요 없이 `git diff`로 변경 내용을 확인하세요. `ATOMIC_SOURCE_REPLACEMENT_UNAVAILABLE`이면 적용 상태와 복구 기록을 확인하세요.
 
