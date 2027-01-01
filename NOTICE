@@ -1,0 +1,12 @@
+Java SQL Migration Kit
+Copyright UtiliLabs
+
+This distribution includes JSqlParser 4.9, used under the Apache License,
+Version 2.0. Its original license files are included in the JAR.
+
+picocli 4.7.7 is distributed under the Apache License, Version 2.0.
+Gson 2.13.2, Error Prone Annotations 2.41.0 and SnakeYAML 2.4 are
+distributed under the Apache License, Version 2.0. Dependency license
+texts are included under META-INF/licenses.
+
+JavaParser Core 3.27.1 is used under the Apache License, Version 2.0.

@@ -1,0 +1,473 @@
+import java.time.Duration
+import java.util.spi.ToolProvider
+
+plugins {
+    id 'java-library'
+}
+
+group = 'io.utililabs'
+
+repositories {
+    mavenCentral()
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+}
+
+dependencies {
+    implementation 'com.github.jsqlparser:jsqlparser:4.9'
+    implementation 'info.picocli:picocli:4.7.7'
+    implementation 'com.google.code.gson:gson:2.13.2'
+    implementation 'org.yaml:snakeyaml:2.4'
+    implementation 'com.github.javaparser:javaparser-core:3.27.1'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation('org.mybatis:mybatis:3.5.19') { transitive = false }
+    testImplementation('org.apache.ibatis:ibatis-sqlmap:2.3.4.726') { transitive = false }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 8
+    // Java 8 is the distribution contract. Keep source diagnostics enabled on JDK 21.
+    options.compilerArgs.add('-Xlint:unchecked,deprecation,-options')
+}
+
+tasks.withType(Javadoc).configureEach {
+    options.encoding = 'UTF-8'
+    options.charSet = 'UTF-8'
+    options.docEncoding = 'UTF-8'
+}
+
+tasks.withType(Test).configureEach {
+    inputs.files('README.md', 'doc/USER-GUIDE.md').withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty 'file.encoding', 'UTF-8'
+}
+
+tasks.withType(ProcessResources).configureEach {
+    filteringCharset = 'UTF-8'
+}
+
+def product = [group: project.group.toString(), name: project.name, version: project.version.toString()]
+def resourceRoot = file('src/main/resources')
+def licenseFiles = fileTree('src/main/resources/META-INF/licenses')
+def noticeFiles = [file('LICENSE'), file('NOTICE')]
+def sbomFile = layout.buildDirectory.file('generated/sbom/META-INF/sbom.cdx.json')
+def packagedLicenses = [
+    'com.github.jsqlparser:jsqlparser:4.9': 'Apache-2.0',
+    'com.github.javaparser:javaparser-core:3.27.1': 'Apache-2.0',
+    'info.picocli:picocli:4.7.7': 'Apache-2.0',
+    'com.google.code.gson:gson:2.13.2': 'Apache-2.0',
+    'com.google.errorprone:error_prone_annotations:2.41.0': 'Apache-2.0',
+    'org.yaml:snakeyaml:2.4': 'Apache-2.0'
+]
+def licenseResources = [
+    jsqlparser: 'jsqlparser/LICENSE_APACHEV2',
+    'javaparser-core': 'javaparser/LICENSE.APACHE'
+]
+def sha256Stream = { InputStream stream ->
+    def digest = java.security.MessageDigest.getInstance('SHA-256')
+    byte[] buffer = new byte[16384]
+    int count
+    while ((count = stream.read(buffer)) != -1) digest.update(buffer, 0, count)
+    digest.digest().encodeHex().toString()
+}
+def packageUrl = { id -> "pkg:maven/${id.group}/${id.name}@${id.version}".toString() }
+// Identical artifact files can have different direct/transitive ownership.
+def runtimeEdges = providers.provider {
+    configurations.runtimeClasspath.incoming.resolutionResult.allDependencies.collect { edge ->
+        [edge.from.id.displayName, edge.selected.id.displayName].join(' -> ')
+    }.unique().sort()
+}
+def createSbom = tasks.register('createSbom') {
+    inputs.property 'runtimeEdges', runtimeEdges
+    inputs.files configurations.runtimeClasspath
+    inputs.property 'product', product
+    inputs.property 'licenses', packagedLicenses
+    outputs.file sbomFile
+    doLast {
+        def artifacts = configurations.runtimeClasspath.resolvedConfiguration.resolvedArtifacts.sort { it.moduleVersion.id.toString() }
+        def components = artifacts.collect { artifact ->
+            def id = artifact.moduleVersion.id
+            def license = packagedLicenses[id.toString()]
+            if (!license) throw new GradleException("Missing license for $id")
+            def purl = packageUrl(id)
+            [type: 'library', group: id.group, name: id.name, version: id.version,
+             purl: purl, 'bom-ref': purl,
+             hashes: [[alg: 'SHA-256', content: artifact.file.withInputStream(sha256Stream)]],
+             licenses: [[license: [id: license]]]]
+        }
+        def application = product + [type: 'application', licenses: [[license: [id: 'Apache-2.0']]]]
+        application['bom-ref'] = packageUrl(application)
+        def resolution = configurations.runtimeClasspath.incoming.resolutionResult
+        def root = resolution.rootComponent.get()
+        def edges = resolution.allComponents.collect { component ->
+            def ref = component.id == root.id ? application['bom-ref'] : packageUrl(component.moduleVersion)
+            def children = component.dependencies.collect { dependency ->
+                packageUrl(dependency.selected.moduleVersion)
+            }.unique().sort()
+            [ref: ref, dependsOn: children]
+        }.sort { it.ref }
+        def sbom = [bomFormat: 'CycloneDX', specVersion: '1.5', version: 1,
+                    metadata: [component: application], components: components, dependencies: edges]
+        def destination = sbomFile.get().asFile
+        destination.parentFile.mkdirs()
+        destination.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(sbom)) + '\n', 'UTF-8')
+    }
+}
+
+tasks.named('jar') {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    manifest {
+        attributes 'Main-Class': 'io.utililabs.jsm.cli.Main',
+                   'Implementation-Title': project.name,
+                   'Implementation-Version': project.version
+    }
+    from(files('LICENSE', 'NOTICE')) { into 'META-INF' }
+    from(createSbom) { into 'META-INF' }
+    from({ configurations.runtimeClasspath.collect { zipTree(it) } }) {
+        exclude 'META-INF/MANIFEST.MF', 'module-info.class', 'META-INF/versions/**', 'META-INF/INDEX.LIST'
+        exclude 'META-INF/LICENSE', 'META-INF/LICENSE.txt', 'META-INF/NOTICE', 'META-INF/NOTICE.txt'
+    }
+}
+
+// Verify the assembled bytes independently of the SBOM generator. Do not
+// resolve a second configuration or include test-only libraries.
+def productClasses = sourceSets.main.output.classesDirs
+def distributionJar = tasks.named('jar').flatMap { it.archiveFile }
+def verifyDistribution = tasks.register('verifyDistribution') {
+    group = 'verification'
+    dependsOn tasks.named('jar')
+    def manual = file('doc/USER-GUIDE.md')
+    inputs.file(manual).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files productClasses
+    inputs.file distributionJar
+    inputs.files configurations.runtimeClasspath
+    inputs.property 'licenses', packagedLicenses
+    doLast {
+        // Compile the public example using only the assembled JAR, with
+        // annotation processing disabled. Never execute documentation as code.
+        def example = manual.readLines('UTF-8')
+        def declaration = example.indexOf('public final class ApiExample {')
+        def marker = '```'
+        int start = declaration
+        while (start >= 0 && example[start] != marker + 'java') start--
+        int end = declaration
+        while (end >= 0 && end < example.size() && example[end] != marker) end++
+        if (start < 0 || end >= example.size()) throw new GradleException('Missing standalone Java API example')
+        def source = new File(temporaryDir, 'ApiExample.java')
+        source.setText(example.subList(start + 1, end).join('\n') + '\n', 'UTF-8')
+        def compiler = ToolProvider.findFirst('javac').orElseThrow {
+            new GradleException('Java API verification requires a full JDK')
+        }
+        if (compiler.run(System.out, System.err, '--release', '8', '-encoding', 'UTF-8', '-proc:none',
+                '-Xlint:unchecked,deprecation,-options',
+                '-classpath', distributionJar.get().asFile.absolutePath,
+                '-d', temporaryDir.absolutePath, source.absolutePath) != 0)
+            throw new GradleException('Public Java API example does not compile against the distribution')
+        // Inspect compiled edges including signatures and nested classes.
+        // This check runs only on the build JDK, never inside the product.
+        def jdeps = ToolProvider.findFirst('jdeps').orElseThrow {
+            new GradleException('Distribution verification requires a full JDK with jdeps')
+        }
+        def core = /io\.utililabs\.jsm\.(?:(?:sql|source|internal)\..*|api\.Limits(?:\$.*)?)/
+        def edges = new StringWriter()
+        def errors = new StringWriter()
+        def productCode = /io\.utililabs\.jsm\..*/
+        // Check compiled type edges, not text in the Java source analyzer:
+        // its string literals intentionally describe JDBC consumers.
+        // Product bytecode may describe JDBC types and offline metadata.
+        // Reject every other JDBC edge, including rowsets and vendor-neutral
+        // data sources. Test-only external database fixtures are out of scope.
+        def offlineTypes = ['java.sql.Types', 'java.sql.JDBCType', 'java.sql.SQLType',
+                            'java.sql.DatabaseMetaData', 'java.sql.Date', 'java.sql.Time', 'java.sql.Timestamp'] as Set
+        // Screen direct transport APIs on the same bytecode graph. URI
+        // parsing and JDBC type metadata remain valid offline operations.
+        def transport = /(?:java\.net\.(?:URL|URLConnection|HttpURLConnection|Socket|ServerSocket|DatagramSocket|MulticastSocket|InetAddress|Inet4Address|Inet6Address|http\..*)|javax\.net\..*|java\.nio\.channels\.(?:Asynchronous)?(?:ServerSocket|Socket|Datagram)Channel|java\.rmi\..*|javax\.naming\..*)/
+        def args = ['-verbose:class', '-filter:none', '-include', productCode] +
+                productClasses.files.findAll { it.isDirectory() }.collect { it.absolutePath }
+        if (jdeps.run(new PrintWriter(edges), new PrintWriter(errors), args as String[]) != 0)
+            throw new GradleException("Cannot inspect core dependencies: $errors")
+        def requiredEdges = ['io.utililabs.jsm.sql.SqlEngine', 'io.utililabs.jsm.cli.Main', 'io.utililabs.jsm.api.Jsm'] as Set
+        edges.toString().eachLine { line ->
+            def columns = line.trim().split(/\s+/)
+            if (columns.length >= 3 && columns[1] == '->' && (columns[0] ==~ productCode)) {
+                requiredEdges.remove(columns[0])
+                String dependency = columns[2]
+                if (dependency.startsWith('javax.sql.') ||
+                        dependency.startsWith('java.sql.') && !offlineTypes.contains(dependency))
+                    throw new GradleException('Offline product references JDBC execution API: ' + line.trim())
+                if (dependency ==~ transport)
+                    throw new GradleException('Offline product references a network API: ' + line.trim())
+                if ((columns[0] ==~ core) && !(dependency ==~ core) &&
+                        !['java.', 'javax.', 'net.sf.jsqlparser.', 'com.google.gson.'].any { dependency.startsWith(it) })
+                    throw new GradleException('SQL core depends on an adapter: ' + line.trim())
+            }
+        }
+        if (!requiredEdges.empty) throw new GradleException("Missing dependency evidence for $requiredEdges")
+        def artifacts = configurations.runtimeClasspath.resolvedConfiguration.resolvedArtifacts
+        def coordinates = artifacts.collect { it.moduleVersion.id.toString() }
+        if (coordinates.size() != packagedLicenses.size() || coordinates.toSet() != packagedLicenses.keySet())
+            throw new GradleException('Runtime coordinates differ from the reviewed distribution')
+        new java.util.jar.JarFile(distributionJar.get().asFile).withCloseable { archive ->
+            def entry = { String path ->
+                def file = archive.getJarEntry(path)
+                if (file == null || file.directory || file.size <= 0)
+                    throw new GradleException("Missing packaged file $path")
+                file
+            }
+            def digest = { String path -> archive.getInputStream(entry(path)).withCloseable(sha256Stream) }
+            def document = archive.getInputStream(entry('META-INF/sbom.cdx.json')).withCloseable {
+                new groovy.json.JsonSlurper().parse(it, 'UTF-8')
+            }
+            def packaged = document.metadata.component
+            if (document.bomFormat != 'CycloneDX' || document.specVersion != '1.5' ||
+                    document.version != 1 || packaged.type != 'application' ||
+                    packaged.licenses != [[license: [id: 'Apache-2.0']]] ||
+                    packaged.version != product.version || packaged.name != product.name ||
+                    packaged.group != product.group || packaged['bom-ref'] != packageUrl(product) ||
+                    document.components.size() != artifacts.size())
+                throw new GradleException('Packaged SBOM identity differs from the build')
+            def pending = document.components.collectEntries { [(it['bom-ref']): it] }
+            def refs = pending.keySet().toSet() + [packaged['bom-ref']]
+            if (document.dependencies.size() != refs.size() ||
+                    document.dependencies*.ref.toSet() != refs ||
+                    !document.dependencies.every { refs.containsAll(it.dependsOn) })
+                throw new GradleException('Packaged SBOM has missing or dangling dependency references')
+            // Reconstruct direct and transitive edges independently of the
+            // flat component list. A dangling-reference check misses a removed
+            // edge or an edge redirected to a different, valid component.
+            def resolved = configurations.runtimeClasspath.resolvedConfiguration
+            def direct = resolved.firstLevelModuleDependencies
+            def expectedEdges = [(packaged['bom-ref']): direct.collect { packageUrl(it.module.id) }.toSet()]
+            def queue = new ArrayDeque(direct)
+            while (!queue.isEmpty()) {
+                def module = queue.removeFirst()
+                String ref = packageUrl(module.module.id)
+                if (expectedEdges.containsKey(ref)) continue
+                expectedEdges[ref] = module.children.collect { packageUrl(it.module.id) }.toSet()
+                queue.addAll(module.children)
+            }
+            if (expectedEdges.keySet() != refs || !document.dependencies.every { edge ->
+                edge.dependsOn instanceof List && edge.dependsOn.size() == expectedEdges[edge.ref].size() &&
+                        edge.dependsOn.toSet() == expectedEdges[edge.ref]
+            }) throw new GradleException('Packaged SBOM dependency graph differs from runtime resolution')
+            def manifest = archive.manifest?.mainAttributes
+            if (manifest?.getValue('Main-Class') != 'io.utililabs.jsm.cli.Main' ||
+                    manifest.getValue('Implementation-Title') != product.name ||
+                    manifest.getValue('Implementation-Version') != product.version ||
+                    manifest.getValue('Class-Path') != null)
+                throw new GradleException('Unexpected standalone JAR manifest')
+            entry('io/utililabs/jsm/cli/Main.class')
+            entry('io/utililabs/jsm/api/Jsm.class')
+            def expectedClasses = new HashSet<String>()
+            productClasses.files.findAll { it.isDirectory() }.each { root ->
+                root.eachFileRecurse(groovy.io.FileType.FILES) { file ->
+                    if (file.name.endsWith('.class')) {
+                        String path = root.toPath().relativize(file.toPath()).toString().replace('\\','/')
+                        if (!expectedClasses.add(path) || file.withInputStream(sha256Stream) != digest(path))
+                            throw new GradleException("Packaged product bytecode differs: $path")
+                    }
+                }
+            }
+            def serviceFiles = new HashSet<String>()
+            def resources = ['META-INF/MANIFEST.MF', 'META-INF/sbom.cdx.json', 'META-INF/LICENSE',
+                             'META-INF/NOTICE', 'META-INF/licenses/jsqlparser/LICENSE_LGPLV21'] as Set
+            def excludedMetadata = ['META-INF/MANIFEST.MF', 'META-INF/INDEX.LIST', 'META-INF/LICENSE',
+                                    'META-INF/LICENSE.txt', 'META-INF/NOTICE', 'META-INF/NOTICE.txt'] as Set
+            artifacts.each { artifact ->
+                def id = artifact.moduleVersion.id
+                def component = pending.remove(packageUrl(id))
+                if (!component || component.type != 'library' || component.group != id.group || component.name != id.name ||
+                        component.version != id.version || component.purl != packageUrl(id) ||
+                        component.licenses != [[license: [id: packagedLicenses[id.toString()]]]] ||
+                        component.hashes != [[alg: 'SHA-256', content: artifact.file.withInputStream(sha256Stream)]])
+                    throw new GradleException("Invalid SBOM component $id")
+                def license = licenseResources[id.name] ?: "${id.name}/LICENSE"
+                resources.add("META-INF/licenses/$license".toString())
+                entry("META-INF/licenses/$license")
+                new java.util.jar.JarFile(artifact.file).withCloseable { library ->
+                    library.entries().each { item ->
+                        if (!item.directory && !item.name.endsWith('.class') &&
+                                !item.name.startsWith('META-INF/versions/') && !item.name.startsWith('META-INF/services/') &&
+                                !excludedMetadata.contains(item.name)) {
+                            if (!resources.add(item.name) ||
+                                    library.getInputStream(item).withCloseable(sha256Stream) != digest(item.name))
+                                throw new GradleException("Packaged library resource differs: $id")
+                        }
+                        if (!item.directory && item.name.startsWith('META-INF/services/')) {
+                            if (!serviceFiles.add(item.name) ||
+                                    library.getInputStream(item).withCloseable(sha256Stream) != digest(item.name))
+                                throw new GradleException("Packaged service descriptor differs: ${item.name}")
+                        }
+                        if (item.name.endsWith('.class') && item.name != 'module-info.class' &&
+                                !item.name.startsWith('META-INF/versions/')) {
+                            if (!expectedClasses.add(item.name) ||
+                                    library.getInputStream(item).withCloseable(sha256Stream) != digest(item.name))
+                                throw new GradleException("Packaged dependency bytecode differs: ${item.name}")
+                        }
+                    }
+                }
+            }
+            def seen = new HashSet<String>()
+            archive.entries().each { item ->
+                if (!item.directory && (!seen.add(item.name) ||
+                        !item.name.endsWith('.class') && !resources.contains(item.name) && !serviceFiles.contains(item.name)))
+                    throw new GradleException('Duplicate or unapproved payload in the distribution')
+                if (item.name.startsWith('io/utililabs/jsm/db/') ||
+                        item.name.startsWith('io/utililabs/jsm/api/MetadataRequest') ||
+                        item.name.startsWith('io/utililabs/jsm/api/MetadataResult') ||
+                        item.name.startsWith('io/utililabs/jsm/sql/VerifiedRead') ||
+                        item.name.startsWith('io/utililabs/jsm/sql/VerifiedDefinition') ||
+                        item.name == 'META-INF/services/java.sql.Driver') {
+                    throw new GradleException("Database execution code in the product JAR: ${item.name}")
+                }
+                if (item.name.endsWith('.class')) archive.getInputStream(item).withCloseable { input ->
+                    def header = new DataInputStream(input)
+                    if (header.readInt() != (int)0xcafebabe) throw new GradleException('Invalid class header')
+                    header.readUnsignedShort()
+                    if (header.readUnsignedShort() > 52) throw new GradleException("Java 8 cannot load ${item.name}")
+                }
+                if (item.name.endsWith('.class') && !expectedClasses.contains(item.name) ||
+                        !item.directory && item.name.startsWith('META-INF/services/') && !serviceFiles.contains(item.name))
+                    throw new GradleException("Unexpected distribution entry: ${item.name}")
+            }
+            if (!seen.containsAll(resources) || !seen.containsAll(expectedClasses))
+                throw new GradleException('Incomplete distribution payload')
+            (noticeFiles + licenseFiles.files).each { notice ->
+                def name = noticeFiles.contains(notice) ? "META-INF/${notice.name}" :
+                        resourceRoot.toPath().relativize(notice.toPath()).toString().replace('\\','/')
+                if (notice.withInputStream(sha256Stream) != digest(name))
+                    throw new GradleException("Packaged notice differs: $name")
+            }
+        }
+    }
+}
+
+tasks.named('check') { dependsOn verifyDistribution }
+
+tasks.register('releaseJar') {
+    group = 'build'
+    description = 'Build the standalone JSM JAR.'
+    dependsOn verifyDistribution
+}
+
+// Opt-in integration measurements. Each size starts in a separate cold JVM.
+def corpusTasks = [1000, 10000, 100000].collect { size ->
+    tasks.register("measureSql${size}", JavaExec) {
+        dependsOn testClasses
+        javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass = 'io.utililabs.jsm.CorpusMeasurement'
+        maxHeapSize = '2g'
+        systemProperty 'file.encoding', 'UTF-8'
+        args size.toString()
+        timeout = Duration.ofMinutes(60)
+    }
+}
+tasks.register('measureSql') { dependsOn corpusTasks }
+
+tasks.register('productVersion') {
+    doLast { println product.version }
+}
+
+interface JarProcess {
+    @javax.inject.Inject
+    org.gradle.process.ExecOperations getProcesses()
+}
+
+tasks.register('runtimeSmoke') {
+    def runner = objects.newInstance(JarProcess)
+    def guide = file('doc/USER-GUIDE.md')
+    inputs.file(guide)
+    group = 'verification'
+    dependsOn tasks.named('releaseJar'), tasks.named('compileTestJava')
+    def linkageClasses = sourceSets.test.output.classesDirs
+    inputs.files(linkageClasses).withPropertyName('linkageClasses')
+    doLast {
+        def runtimeHome = providers.environmentVariable('JSM_RUNTIME_HOME').getOrElse(System.getProperty('java.home'))
+        def launcher = new File(runtimeHome, System.getProperty('os.name').startsWith('Windows') ? 'bin/java.exe' : 'bin/java')
+        def expectedRuntime = providers.environmentVariable('JSM_EXPECTED_RUNTIME').orNull
+        if (expectedRuntime != null) {
+            // Inspect the exact executable used below. Never print JVM properties
+            // or substitute the build JVM for a missing matrix runtime.
+            def settings = new ByteArrayOutputStream()
+            runner.processes.exec {
+                commandLine launcher, '-XshowSettings:properties', '-version'
+                standardOutput = settings
+                errorOutput = settings
+            }.assertNormalExitValue()
+            def actual = settings.toString('UTF-8') =~ /(?m)^\s*java\.specification\.version\s*=\s*(?:1\.)?(\d+)\s*$/
+            if (!actual.find() || actual.group(1) != expectedRuntime)
+                throw new GradleException('Selected JVM does not match the requested smoke runtime')
+        }
+        def artifact = distributionJar.get().asFile
+        runner.processes.exec {
+            commandLine launcher, '-Xverify:all', '-Xmx256m', '-cp', linkageClasses.asPath,
+                    'io.utililabs.jsm.DistributionLinkage', artifact.absolutePath
+        }.assertNormalExitValue()
+        def runJar = { args, input, int expectedExit = 0 ->
+            def captured = new ByteArrayOutputStream()
+            def diagnostics = new ByteArrayOutputStream()
+            def execution = runner.processes.exec {
+                commandLine([launcher, '-Dfile.encoding=UTF-8', '-jar', artifact] + args)
+                standardInput = new ByteArrayInputStream(input.getBytes('UTF-8'))
+                standardOutput = captured
+                errorOutput = diagnostics
+                ignoreExitValue = true
+            }
+            if (execution.exitValue != expectedExit)
+                throw new GradleException("Packaged CLI exit ${execution.exitValue}, expected ${expectedExit}")
+            if (expectedExit && !diagnostics.toString('UTF-8').contains('SQL_PARSE_INCOMPLETE'))
+                throw new GradleException('Missing packaged CLI diagnostic on stderr')
+            captured.toString('UTF-8')
+        }
+        if (runJar(['--version'], '').trim() != product.version) throw new GradleException('Version mismatch')
+        if (!runJar(['--help'], '').contains('convert')) throw new GradleException('Global help missing')
+        if (runJar(['c', '-h'], '') != runJar(['convert', '--help'], '')) throw new GradleException('Alias help differs')
+        // Only fixed arguments reach the launcher. Documentation is never executed as shell code.
+        def lines = guide.readLines('UTF-8')
+        def sql = 'SELECT CAST(7 AS BIGINT) AS [OrderId] /* 업무 ID */'
+        def examples = [
+            ['c', '-i', '-f', 'sqlserver', '-t', 'postgresql', '-F', 'json', '--include-sql-text'],
+            ['convert', '--stdin', '--from', 'sqlserver', '--to', 'postgresql', '--format', 'json', '--include-sql-text']
+        ]
+        def signed = new groovy.json.JsonSlurper().parseText(runJar(examples.first(),
+                'SELECT CAST(-7 AS INT) AS [OrderId] /* 보존 */'))
+        if (signed.sql != 'SELECT CAST(-7 AS INT) AS "OrderId" /* 보존 */' || signed.entries*.status != ['READY_STATIC'])
+            throw new GradleException('Packaged signed integer result differs')
+        // Java 8 uses the legacy StAX discovery path. Exercise the packaged
+        // parser with a DTD declaration and no project/framework classpath.
+        def mapper = java.nio.file.Files.createTempFile(temporaryDir.toPath(), 'mapper-', '.xml')
+        try {
+            def xml = '<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" ' +
+                    '"https://mybatis.org/dtd/mybatis-3-mapper.dtd">' +
+                    '<mapper namespace="example"><select id="read">' + sql + '</select></mapper>'
+            java.nio.file.Files.write(mapper, xml.getBytes('UTF-8'))
+            def mapped = new groovy.json.JsonSlurper().parseText(runJar(
+                    ['c', '-s', mapper.toString(), '-f', 'sqlserver', '-t', 'postgresql', '-F', 'json'], ''))
+            if (mapped.entries*.status != ['READY_STATIC'] || mapper.toFile().getText('UTF-8') != xml)
+                throw new GradleException('Packaged mapper analysis or source preservation failed')
+        } finally {
+            java.nio.file.Files.deleteIfExists(mapper)
+        }
+        // The second parse error must survive the first, with no partial
+        // application or progress text leaking into the JSON stream.
+        def mixed = sql + ';SELECT (1 + );' + sql + ';SELECT (2 + );'
+        def rejected = new groovy.json.JsonSlurper().parseText(runJar(examples.first(), mixed, 3))
+        if (rejected.exitCode != 3 || rejected.sql != mixed || rejected.entries.size() != 4 ||
+                rejected.entries.any { it.status != 'REVIEW_REQUIRED' } ||
+                rejected.diagnostics*.code != ['SQL_PARSE_INCOMPLETE', 'SQL_PARSE_INCOMPLETE'])
+            throw new GradleException('Packaged CLI failed to isolate invalid SQL statements')
+        examples.each { flags ->
+            def example = "echo '" + sql + "' | java -jar jsm.jar " + flags.join(' ')
+            if (!lines.contains(example))
+                throw new GradleException('Missing stdin example in user guide')
+            def result = new groovy.json.JsonSlurper().parseText(runJar(flags, sql + '\n'))
+            if (result.sql != 'SELECT CAST(7 AS BIGINT) AS "OrderId" /* 업무 ID */\n' || result.entries*.status != ['READY_STATIC'])
+                throw new GradleException('Packaged planner result differs')
+        }
+    }
+}
