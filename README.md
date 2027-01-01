@@ -1,68 +1,33 @@
 # Java SQL Migration Kit (JSM)
 
-폴더나 파일을 지정하면 SQL, Java 소스, MyBatis·iBATIS XML에서 쿼리를 찾아 다른 DB 문법으로 변환합니다. DB에 접속하지 않고 로컬에서 실행합니다.
+폴더나 SQL 파일을 지정하면 다른 DB 문법에 맞게 쿼리를 바꿉니다. **DB 접속 없이** Java 코드와 MyBatis·iBATIS XML 안의 SQL도 찾아 변환합니다.
 
-**[전체 사용자 가이드](doc/USER-GUIDE.md)** · [명령어 목록](doc/USER-GUIDE.md#4-cli-명령) · [변환 옵션과 기본값](doc/USER-GUIDE.md#변환-옵션과-기본값) · [기능별 바로가기](#기능별-바로가기)
+**[상세 사용자 가이드](doc/USER-GUIDE.md#기능별-바로가기)** · [명령어와 옵션](doc/USER-GUIDE.md#4-cli-명령) · [실행 JAR 받기](https://github.com/UtiliLabs/java-sql-migration-kit/releases/latest)
 
 ## Quick Start
 
-[실행 JAR 받기](https://github.com/UtiliLabs/java-sql-migration-kit/releases/latest) · [설치 및 무결성 확인](doc/USER-GUIDE.md#설치-및-무결성-확인) · Java 8 이상
+**Oracle → PostgreSQL** · Java 8 이상에서 [설치 안내](doc/USER-GUIDE.md#설치-및-무결성-확인)에 따라 `jsm.jar`를 준비하세요.
 
-받은 JAR의 이름을 `jsm.jar`로 바꾸고 그 폴더에서 PowerShell 또는 Linux 터미널을 여세요.
-
-### 폴더 전체를 Oracle에서 PostgreSQL로 바꾸기
-
-`project`를 작업할 폴더 경로로 바꾸고 **아래 한 줄만 실행하세요.** 하위 폴더까지 찾아 검증된 변경을 **원본 파일에 직접 반영**합니다.
+`project`를 원하는 폴더나 파일 경로로 바꾸고 **한 줄만 실행하세요.** `-A`는 검증된 변경을 원본에 바로 적용합니다.
 
 ```shell
 java -jar jsm.jar c -s "project" -f oracle -t postgresql -A
 ```
 
-**SQL 파일 하나만 바꾸려면** 위 명령의 `"project"` 자리에 `"project/orders.sql"`을 넣으세요. 주변 파일은 건드리지 않습니다.
-
-<details>
-<summary>파일 하나만 변환하는 명령 복사하기</summary>
-
-```shell
-java -jar jsm.jar c -s "project/orders.sql" -f oracle -t postgresql -A
-```
-
-</details>
-
-`-A`를 빼면 원본을 수정하지 않고 결과를 미리 볼 수 있습니다. 검토가 필요한 SQL이 있으면 기본적으로 전체 적용을 보류합니다.
-
-터미널에서 변환 옵션을 확인하려면 `java -jar jsm.jar c -h`를 사용하세요. [옵션 설명과 기본값 보기](doc/USER-GUIDE.md#변환-옵션과-기본값)
-
-### 결과 확인
-
-- **변경 파일**은 원래 경로에 있습니다. 마지막 상태가 `APPLIED`이면 적용된 파일 수와 `git diff`를 확인하세요.
-- **보고서**는 실행 위치의 `.jsm/runs/<실행 ID>/report.html`을 여세요. 같은 폴더에 Excel·JSON 보고서와 실제 적용 내역(`application-*.json`)이 저장됩니다.
-- **복구**가 필요하면 실행 결과의 `journal` 경로를 사용하세요. [적용 및 복구 방법](doc/USER-GUIDE.md#9-적용-및-복구)
+- **폴더**를 지정하면 하위 폴더까지, **파일**을 지정하면 해당 파일만 처리합니다.
+- **미리보기**는 마지막 `-A`를 빼세요. 검토할 SQL이 있으면 기본적으로 전체 적용을 보류합니다.
+- **결과**는 마지막 적용 상태와 `git diff`로 확인하세요. 보고서는 `.jsm/runs/<실행 ID>/report.html`에 저장됩니다.
 
 ## 기능별 바로가기
 
-| 하려는 작업 | 사용자 가이드 |
+| 원하는 작업 | [상세 사용자 가이드](doc/USER-GUIDE.md) |
 | --- | --- |
-| 명령어와 옵션 찾기 | [명령어별 용도](doc/USER-GUIDE.md#4-cli-명령) · [단축어 표](doc/USER-GUIDE.md#명령어와-옵션-단축어) · [변환 옵션과 기본값](doc/USER-GUIDE.md#변환-옵션과-기본값) |
-| 특정 파일만 선택하거나 폴더 제외하기 | [작업 경로 지정](#다른-db나-경로를-지정하려면) · [확장자·포함·제외 옵션](doc/USER-GUIDE.md#파일-선택과-인코딩) |
-| 프로젝트 설정을 저장해 재사용하기 | [YAML 예제](doc/USER-GUIDE.md#파일-탐색부터-보고서까지-설정하는-예제) · [설정 항목](doc/USER-GUIDE.md#설정-항목) |
-| Java·MyBatis·iBATIS에서 SQL 찾기 | [파일 및 프로젝트 분석](doc/USER-GUIDE.md#3-파일-및-프로젝트-분석) · [Java API](doc/USER-GUIDE.md#6-java-api) |
-| DB별 변환 규칙 설정하기 | [지원 DB와 버전](doc/USER-GUIDE.md#2-지원-db-및-의미-계약) · [테이블·컬럼 매핑](doc/USER-GUIDE.md#스키마테이블컬럼-매핑) · [함수 매핑](doc/USER-GUIDE.md#사용자-정의-함수-매핑) |
-| 적용 결과를 확인하거나 되돌리기 | [보고서 읽기](doc/USER-GUIDE.md#우선순위와-변경-검토) · [오류 해결](doc/USER-GUIDE.md#10-오류-해결) · [적용 및 복구](doc/USER-GUIDE.md#9-적용-및-복구) |
-
-## 다른 DB나 경로를 지정하려면
-
-| 바꾸고 싶은 항목 | 예시 |
-| --- | --- |
-| 작업할 폴더나 파일 | `-s "D:/업무 프로젝트/sql"` 또는 `-s "/home/me/project"` |
-| 여러 경로를 한 번에 처리 | `-s "src" -s "common/orders.sql"` |
-| 원본 DB | `-f oracle` |
-| 대상 DB | `-t postgresql` |
-
-DB 이름은 `oracle`, `postgresql`, `mysql`, `mariadb`, `sqlserver`, `tibero` 중에서 선택하세요.
+| 변환 대상 고르기 | [파일 하나](doc/USER-GUIDE.md#sql-파일-하나만-바꾸기) · [여러 경로와 DB 지정](doc/USER-GUIDE.md#여러-폴더와-파일-지정하기) · [파일 제외와 인코딩](doc/USER-GUIDE.md#파일-선택과-인코딩) |
+| 옵션과 설정 찾기 | [변환 옵션과 기본값](doc/USER-GUIDE.md#변환-옵션과-기본값) · [YAML 예제](doc/USER-GUIDE.md#파일-탐색부터-보고서까지-설정하는-예제) · [Java API](doc/USER-GUIDE.md#6-java-api) |
+| 결과 확인과 문제 해결 | [보고서 읽기](doc/USER-GUIDE.md#8-보고서-판정-및-종료코드) · [복구](doc/USER-GUIDE.md#9-적용-및-복구) · [오류 해결](doc/USER-GUIDE.md#10-오류-해결) |
 
 <details>
-<summary>같은 명령을 단축어 없이 보기</summary>
+<summary>전체 명령어와 저장한 계획 검증 예제</summary>
 
 맨 위의 폴더 변환 명령을 길게 쓴 예입니다. 이미 실행했다면 다시 실행할 필요가 없습니다.
 
@@ -70,18 +35,13 @@ DB 이름은 `oracle`, `postgresql`, `mysql`, `mariadb`, `sqlserver`, `tibero` �
 java -jar jsm.jar convert --source "project" --from oracle --to postgresql --apply
 ```
 
-</details>
-
-<details>
-<summary>이전에 저장한 계획만 다시 검증하기</summary>
-
-`-A`로 바로 적용할 때는 이 단계가 필요 없습니다. 저장한 계획이 있으면 아래 경로를 실제 `plan.json` 경로로 바꾸세요.
+이미 저장한 계획만 다시 검증하려면 실제 계획 경로를 넣고 다음 두 표현 중 하나만 사용하세요. 원본에 바로 적용할 때는 생략합니다.
 
 ```shell
 java -jar jsm.jar v -p .jsm/migration/plan.json
 ```
 
-같은 명령을 전체 이름으로 쓰면 다음과 같습니다.
+전체 이름으로 실행하려면 아래 한 줄을 사용하세요.
 
 ```shell
 java -jar jsm.jar verify --plan .jsm/migration/plan.json
@@ -103,7 +63,12 @@ JSM은 함수의 반환 타입, 파라미터 순서, 동적 SQL 분기를 분석
 
 ## 지원 데이터베이스
 
-**6종 DB 간 전체 30방향**을 지원합니다. 행은 원본 DB, 열은 대상 DB입니다.
+**6종 DB 간 전체 30방향**을 지원합니다. Oracle · PostgreSQL · MySQL · MariaDB · SQL Server · Tibero
+
+<details>
+<summary>변환 방향 표와 적용 조건</summary>
+
+행은 원본 DB, 열은 대상 DB입니다.
 
 | 원본 ↓ / 대상 → | Oracle | PostgreSQL | MySQL | MariaDB | SQL Server | Tibero |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -115,6 +80,8 @@ JSM은 함수의 반환 타입, 파라미터 순서, 동적 SQL 분기를 분석
 | Tibero | ✓ | ✓ | ✓ | ✓ | ✓ | — |
 
 기존 파일에 직접 적용하려면 Windows 로컬 NTFS 또는 안전한 원자적 교체를 지원하는 Linux 경로를 사용하세요. JSM은 SQL을 정적으로 검증합니다. 실제 DB에서의 실행 결과는 운영 반영 전에 별도로 확인하세요.
+
+</details>
 
 ## 아키텍처
 

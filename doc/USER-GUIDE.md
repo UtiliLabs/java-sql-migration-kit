@@ -1,31 +1,21 @@
 # Java SQL Migration Kit — 사용자 가이드
 
-[README](../README.md) · [명령어 목록](#4-cli-명령) · [단축어](#명령어와-옵션-단축어) · [변환 옵션](#변환-옵션과-기본값) · [YAML 설정](#5-yaml-및-기본값) · [Java API](#6-java-api) · [보고서](#8-보고서-판정-및-종료코드) · [복구](#9-적용-및-복구) · [오류 해결](#10-오류-해결)
+[README로 돌아가기](../README.md) · [실행 JAR 받기](https://github.com/UtiliLabs/java-sql-migration-kit/releases/latest)
+
+## 기능별 바로가기
+
+| 하려는 작업 | 사용자 가이드 |
+| --- | --- |
+| 처음 실행하기 | [설치](#설치-및-무결성-확인) · [폴더 전체](#폴더-전체를-oracle에서-postgresql로-바꾸기) · [파일 하나](#sql-파일-하나만-바꾸기) · [미리보기](#원본을-유지하고-미리보기) |
+| 명령어와 옵션 찾기 | [명령어별 용도](#4-cli-명령) · [단축어 표](#명령어와-옵션-단축어) · [변환 옵션과 기본값](#변환-옵션과-기본값) |
+| 특정 파일만 선택하거나 폴더 제외하기 | [작업 경로 지정](#여러-폴더와-파일-지정하기) · [확장자·포함·제외 옵션](#파일-선택과-인코딩) |
+| 프로젝트 설정을 저장해 재사용하기 | [YAML 예제](#파일-탐색부터-보고서까지-설정하는-예제) · [설정 항목](#설정-항목) |
+| Java·MyBatis·iBATIS에서 SQL 찾기 | [파일 및 프로젝트 분석](#3-파일-및-프로젝트-분석) · [Java API](#6-java-api) |
+| DB별 변환 규칙 설정하기 | [지원 DB와 버전](#2-지원-db-및-의미-계약) · [테이블·컬럼 매핑](#스키마테이블컬럼-매핑) · [함수 매핑](#사용자-정의-함수-매핑) |
+| 적용 결과를 확인하거나 되돌리기 | [실행 결과 확인](#실행-결과-확인) · [보고서 읽기](#우선순위와-변경-검토) · [오류 해결](#10-오류-해결) · [적용 및 복구](#9-적용-및-복구) |
+| 개발 환경에 연결하기 | [스키마와 계획 검증](#7-로컬-스키마와-계획-검증) · [아키텍처와 보안](#11-아키텍처와-보안) · [빌드 및 배포](#12-빌드-및-배포) |
 
 ## 1. 실행 환경 및 기본 사용
-
-[설치 및 무결성 확인](#설치-및-무결성-확인)을 마쳤다면 `jsm.jar`가 있는 폴더에서 실행하세요.
-
-### 폴더 전체를 Oracle에서 PostgreSQL로 바꾸기
-
-`project`를 작업할 폴더 경로로 바꾸고 **아래 한 줄만 실행하세요.** 하위 폴더까지 찾아 검증된 변경을 **원본 파일에 직접 반영**합니다.
-
-```shell
-java -jar jsm.jar c -s "project" -f oracle -t postgresql -A
-```
-
-**SQL 파일 하나만 바꾸려면** 위 명령의 `"project"` 자리에 `"project/orders.sql"`을 넣으세요. 주변 파일은 건드리지 않습니다.
-
-<details>
-<summary>파일 하나만 변환하는 명령 복사하기</summary>
-
-```shell
-java -jar jsm.jar c -s "project/orders.sql" -f oracle -t postgresql -A
-```
-
-</details>
-
-`-A`를 빼면 원본을 수정하지 않고 결과를 미리 볼 수 있습니다. 검토가 필요한 SQL이 있으면 기본적으로 전체 적용을 보류합니다.
 
 Java 8 이상, Windows/Linux/macOS에서 독립 실행형 JAR를 사용합니다. 정적 분석에는 DB, Git, Java 프로젝트의 빌드, 프레임워크, 인터넷 연결이 필요하지 않습니다. 기본 인코딩은 UTF-8입니다.
 
@@ -50,24 +40,81 @@ sha256sum -c SHA256SUMS.txt && cp java-sql-migration-kit-0.1.0.jar jsm.jar
 
 체크섬이 일치하지 않으면 실행을 중단하고 같은 릴리즈에서 두 파일을 다시 받습니다. 버전을 바꿀 때는 새 폴더를 사용하고 기존 계획과 백업을 보관하세요. 이전 버전으로 생성한 계획은 해당 버전으로 처리하거나 새 버전에서 다시 생성합니다.
 
-### 실행 확인이 필요할 때
+### 작업에 맞는 명령 선택
 
-아래 명령은 각각 독립된 예제입니다. 필요한 명령만 선택하세요.
+`jsm.jar`가 있는 폴더에서 아래 예제 중 **원하는 작업 하나만** 실행하세요. 예제의 경로는 현재 폴더 기준입니다. 절대 경로도 쓸 수 있습니다.
 
-```powershell
-java -version
-java -jar jsm.jar --version
-java -jar jsm.jar --help
-java -jar jsm.jar doctor --source "C:\dev\project"
-java -jar jsm.jar analyze --source "C:\dev\project" --from oracle --to postgresql
-java -jar jsm.jar convert --source "C:\dev\project" --from oracle --to postgresql --from-version 19c --to-version 16 --output .jsm/migration --dry-run
+### 폴더 전체를 Oracle에서 PostgreSQL로 바꾸기
+
+`project`를 작업할 폴더 경로로 바꾸고 **아래 한 줄만 실행하세요.** 하위 폴더까지 찾아 검증된 변경을 **원본 파일에 직접 반영**합니다.
+
+```shell
+java -jar jsm.jar c -s "project" -f oracle -t postgresql -A
 ```
 
-Linux/macOS에서는 경로만 `/home/user/project` 등의 실제 경로로 바꿉니다. `--source`는 디렉터리 또는 하나의 파일입니다. 결과는 기본적으로 실행 디렉터리의 `.jsm/runs/<run-id>`에 저장되며 `--output`으로 새 작업 디렉터리를 지정할 수 있습니다. 출력 경로의 기존 계획을 덮어쓰지 않습니다.
+### SQL 파일 하나만 바꾸기
+
+`orders.sql`만 수정합니다. 같은 폴더의 다른 파일은 읽거나 변경하지 않습니다.
+
+```shell
+java -jar jsm.jar c -s "project/orders.sql" -f oracle -t postgresql -A
+```
+
+### 여러 폴더와 파일 지정하기
+
+경로마다 `-s`를 붙입니다. 아래 명령은 `src` 하위 전체와 `common/orders.sql` 한 파일을 함께 분석합니다.
+
+```shell
+java -jar jsm.jar c -s "src" -s "common/orders.sql" -f oracle -t postgresql -A
+```
+
+| 바꿀 항목 | 사용법 |
+| --- | --- |
+| 경로 `-s` | Windows에서는 `-s "D:/업무 프로젝트/sql"`, Linux에서는 `-s "/home/me/project/sql"` |
+| 원본 DB `-f`와 대상 DB `-t` | `oracle`, `postgresql`, `mysql`, `mariadb`, `sqlserver`, `tibero` 중 서로 다른 두 DB 선택 |
+| 원본 적용 `-A` | 생략하면 미리보기. 검토할 SQL이 있으면 기본적으로 전체 적용 보류 |
+
+### 원본을 유지하고 미리보기
+
+아래 명령은 변경 계획과 보고서만 만듭니다. `.jsm/migration`은 새 폴더여야 합니다. 매번 새 경로를 자동으로 받으려면 `-o .jsm/migration`을 빼세요.
+
+```shell
+java -jar jsm.jar c -s "project" -f oracle -t postgresql -o .jsm/migration
+```
+
+검토 후 원본에 반영하려면 [저장한 계획 적용](#9-적용-및-복구)을 참고하세요.
+
+### 실행 결과 확인
 
 **실제 반영 여부는 마지막 적용 상태와 변경 파일 수로 확인하세요.** 진행률 100%는 해당 단계의 처리가 끝났다는 뜻입니다. `APPLIED`는 원본에 반영됐다는 뜻입니다. Windows 로컬 NTFS와 Linux의 안전한 원자적 교체를 지원하는 경로에서 원본을 바로 수정합니다. 파일을 옮길 필요 없이 `git diff`로 변경 내용을 확인하세요. `ATOMIC_SOURCE_REPLACEMENT_UNAVAILABLE`이면 적용 상태와 복구 기록을 확인하세요.
 
-보고서는 실행한 위치의 `.jsm/runs/<실행 ID>/`에 따로 저장됩니다. `report.html`, `report.xlsx`, `report.json`은 분석 결과이며, `plan.json`은 변환 계획입니다. 실제 적용 결과는 `application-*.json`을 확인하세요.
+별도 출력 경로를 지정하지 않으면 보고서는 실행한 위치의 `.jsm/runs/<실행 ID>/`에 따로 저장됩니다. `report.html`, `report.xlsx`, `report.json`은 분석 결과이며, `plan.json`은 변환 계획입니다. 실제 적용 결과는 `application-*.json`을 확인하세요.
+
+[보고서에서 검토 항목 찾기](#우선순위와-변경-검토) · [오류 해결](#10-오류-해결) · [적용 및 복구](#9-적용-및-복구)
+
+### 실행 확인이 필요할 때
+
+| 확인할 내용 | 실행할 명령 |
+| --- | --- |
+| Java 버전 | `java -version` |
+| JSM 버전 | `java -jar jsm.jar --version` |
+| 전체 명령 | `java -jar jsm.jar -h` |
+| 변환 옵션 | `java -jar jsm.jar c -h` |
+| 작업 경로와 환경 | `java -jar jsm.jar doctor --source "project"` |
+
+### 분석과 버전 지정 예제
+
+원본 SQL의 위험 요소만 분석하려면 아래 명령을 실행하세요.
+
+```shell
+java -jar jsm.jar analyze --source "project" --from oracle --to postgresql
+```
+
+Oracle 19c에서 PostgreSQL 16으로 전환할 때의 변경 계획을 미리 보려면 아래 한 줄을 사용하세요. 분석 명령을 먼저 실행할 필요는 없습니다.
+
+```shell
+java -jar jsm.jar convert --source "project" --from oracle --to postgresql --from-version 19c --to-version 16 --output .jsm/migration --dry-run
+```
 
 ### 새 폴더로 내보내기
 
@@ -1165,6 +1212,16 @@ java -jar jsm.jar verify --plan .jsm/migration/plan.json --config migration.yml
 같은 명령을 Windows PowerShell과 Linux 셸에서 실행합니다. 별도의 YAML 계약으로 계획했다면 해당 설정을 다시 전달합니다. Java API에서는 `VerifyRequest(plan, migration)`을 사용합니다. 입력 파일·참조 파일·스키마·설정·원문·후보 패치의 계약을 대조하고 검증 JSON을 계획 옆에 저장합니다. 기존 계획이나 증거가 일치하지 않으면 해당 파일을 확인하고 동일 입력에서 다시 계획하세요. 기존 불일치 보고서는 보존하며 같은 의미 계획의 파일 적용을 계속 차단합니다.
 
 ## 8. 보고서, 판정 및 종료코드
+
+처음에는 실행 폴더의 `report.html`을 열어 [검토 우선순위](#우선순위와-변경-검토)를 확인하세요.
+
+| 확인할 내용 | 열어 볼 파일 |
+| --- | --- |
+| SQL별 분석 결과와 검토 사유 | `report.html` 또는 `report.xlsx` |
+| 자동화에 사용할 분석 결과 | `report.json` |
+| 원본에 실제로 반영된 파일과 SQL | 적용을 요청한 실행의 `application-*.json`에서 `fileOutcomes`와 `statementOutcomes` 확인 |
+| 복구에 필요한 기록 | 적용 결과의 `journal` 경로와 백업을 함께 보관합니다. [복구 방법](#9-적용-및-복구) |
+
 
 ### JAA 호출 영향도
 
