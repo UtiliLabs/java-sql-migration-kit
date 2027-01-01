@@ -1,22 +1,22 @@
 # Java SQL Migration Kit (JSM)
 
-폴더나 SQL 파일을 지정하면 다른 DB 문법에 맞게 쿼리를 바꿉니다. **DB 접속 없이** Java 코드와 MyBatis·iBATIS XML 안의 SQL도 찾아 변환합니다.
+**폴더나 파일을 지정해 SQL을 다른 DB 문법으로 변환합니다.** DB 연결 없이 SQL 파일, Java 코드, MyBatis·iBATIS XML을 분석합니다.
 
-**[상세 사용자 가이드](doc/USER-GUIDE.md#기능별-바로가기)** · [상황별 명령 복사하기](doc/USER-GUIDE.md#상황별-명령-복사하기) · [명령어와 옵션](doc/USER-GUIDE.md#4-cli-명령) · [실행 JAR 받기](https://github.com/UtiliLabs/java-sql-migration-kit/releases/latest)
+[실행 JAR 받기](https://github.com/UtiliLabs/java-sql-migration-kit/releases/latest) · **[사용자 가이드](doc/USER-GUIDE.md)** · [상황별 명령 복사](doc/USER-GUIDE.md#상황별-명령-복사하기) · [명령어와 옵션](doc/USER-GUIDE.md#4-cli-명령)
 
 ## Quick Start
 
-**Oracle → PostgreSQL** · Java 8 이상에서 [설치 안내](doc/USER-GUIDE.md#설치-및-무결성-확인)에 따라 `jsm.jar`를 준비하세요.
+**Oracle → PostgreSQL** · Java 8 이상 · [설치 방법](doc/USER-GUIDE.md#설치-및-무결성-확인)
 
-`project`를 원하는 폴더나 파일 경로로 바꾸고 **한 줄만 실행하세요.** `-A`는 검증된 변경을 원본에 바로 적용합니다.
+`project`를 작업할 폴더나 SQL 파일 경로로 바꾸고 한 줄만 실행하세요.
 
 ```shell
 java -jar jsm.jar c -s "project" -f oracle -t postgresql -A
 ```
 
-- **폴더**를 지정하면 하위 폴더까지, **파일**을 지정하면 해당 파일만 처리합니다.
-- **미리보기**는 마지막 `-A`를 빼세요. 검토할 SQL이 있으면 기본적으로 전체 적용을 보류합니다.
-- **결과**는 마지막 적용 상태와 `git diff`로 확인하세요. 보고서는 `.jsm/runs/<실행 ID>/report.html`에 저장됩니다.
+> **`-A`는 원본을 직접 수정합니다.** 미리 보려면 빼세요. 검토할 SQL이 있으면 기본적으로 전체 적용을 보류합니다.
+
+폴더는 하위 파일까지, 파일은 지정한 하나만 처리합니다. `APPLIED`가 표시되면 `git diff`로 변경 내용을 확인하세요. [보고서](doc/USER-GUIDE.md#실행-결과-확인)는 `.jsm/runs/<실행 ID>/report.html`에 저장됩니다.
 
 ## 기능별 바로가기
 
@@ -84,6 +84,8 @@ JSM은 함수의 반환 타입, 파라미터 순서, 동적 SQL 분기를 분석
 </details>
 
 ## 아키텍처
+
+[프레임워크별 처리](doc/USER-GUIDE.md#프레임워크별-처리) · [SQL 변환 규칙](doc/USER-GUIDE.md#sql-변환-규칙) · [파일과 데이터 보호](doc/USER-GUIDE.md#파일과-데이터-보호)
 
 ```mermaid
 flowchart LR
