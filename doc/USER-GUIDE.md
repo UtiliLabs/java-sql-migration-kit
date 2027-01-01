@@ -52,7 +52,7 @@ java -jar jsm.jar convert --source project --from oracle --to postgresql --apply
 
 JSM이 계획 생성과 검증을 거쳐 변경이 필요한 원본 파일만 수정합니다. 별도로 `verify`나 `apply`를 실행할 필요가 없습니다. `-A`를 생략하면 기본값은 미리보기입니다. 검토가 필요한 항목이 있으면 기본적으로 전체 적용을 차단합니다.
 
-**실제 반영 여부는 마지막 적용 상태와 변경 파일 수로 확인하세요.** 진행률 100%는 해당 단계의 처리가 끝났다는 뜻입니다. `APPLIED`는 원본에 반영됐다는 뜻입니다. Windows 등에서 `ATOMIC_SOURCE_REPLACEMENT_UNAVAILABLE`이 나오면 원본은 유지됩니다. 아래의 새 폴더 내보내기를 사용하세요.
+**실제 반영 여부는 마지막 적용 상태와 변경 파일 수로 확인하세요.** 진행률 100%는 해당 단계의 처리가 끝났다는 뜻입니다. `APPLIED`는 원본에 반영됐다는 뜻입니다. Windows 로컬 NTFS와 Linux의 안전한 원자적 교체를 지원하는 경로에서 원본을 바로 수정합니다. 파일을 옮길 필요 없이 `git diff`로 변경 내용을 확인하세요. `ATOMIC_SOURCE_REPLACEMENT_UNAVAILABLE`이면 적용 상태와 복구 기록을 확인하세요.
 
 보고서는 실행한 위치의 `.jsm/runs/<실행 ID>/`에 따로 저장됩니다. `report.html`, `report.xlsx`, `report.json`은 분석 결과이며, `plan.json`은 변환 계획입니다. 실제 적용 결과는 `application-*.json`을 확인하세요.
 
@@ -1311,7 +1311,7 @@ if ($result.journal) { java -jar jsm.jar recover --journal $result.journal --con
 
 `INPUT_MEMORY_LIMIT` 또는 `PATCH_MEMORY_LIMIT`이면 단일 버퍼가 JVM 최대 힙의 1/8을 초과합니다. 예를 들어 `java -Xmx2g -jar jsm.jar`로 실행하면 이 기준은 256 MiB입니다. 파일별 입력 한도와 패치 한도도 각각 적용됩니다. 해당 입력을 나누거나 사용 가능한 메모리를 확인한 뒤 힙 크기를 조정하세요.
 
-`java -jar jsm.jar doctor --source . --format json`의 `source[1].inPlaceProvider`는 지정 폴더 또는 파일의 상위 디렉터리를 점검한 결과입니다. `AVAILABLE`은 디렉터리 기준 파일 연산과 POSIX 속성을 제공한다는 뜻입니다. 실제 권한과 파일별 안전 조건은 적용 시 다시 검사합니다. `NOT_CHECKED`는 입력 오류로 검사하지 못한 경우, `UNCONFIRMED`는 환경을 확인할 수 없는 경우입니다. 이 항목은 읽기 전용 분석의 `ok`와 별개입니다.
+`java -jar jsm.jar doctor --source . --format json`의 `source[1].inPlaceProvider`는 지정 폴더 또는 파일의 상위 디렉터리를 점검한 결과입니다. `AVAILABLE`은 Windows 로컬 고정 NTFS 또는 보안 디렉터리 연산과 POSIX 속성을 지원하는 경로라는 뜻입니다. Windows에서는 상위 디렉터리를 고정하고 파일 ID와 링크 수를 확인합니다. 재분석 지점, 하드 링크, 추가 데이터 스트림, 교체 시 소유자나 접근 권한이 달라지는 파일은 보호합니다. 실제 권한과 파일별 안전 조건은 적용 시 다시 검사합니다. `NOT_CHECKED`는 입력 오류로 검사하지 못한 경우, `UNCONFIRMED`는 환경을 확인할 수 없는 경우입니다. 이 항목은 읽기 전용 분석의 `ok`와 별개입니다.
 
 `ATOMIC_SOURCE_REPLACEMENT_UNAVAILABLE`은 파일시스템에서 디렉터리 기준 원자적 교체를 확인할 수 없음을 뜻합니다. 이 경우 파일 수정 없이 검토 결과를 반환합니다.
 

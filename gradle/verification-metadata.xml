@@ -142,5 +142,16 @@
       <component group="org.mybatis" name="mybatis-parent" version="48">
          <artifact name="mybatis-parent-48.pom"><sha256 value="36de4474dadcac931e24f8ead7c6bdd39a4232e02205201c1991e215d45371e4"/></artifact>
       </component>
+      <component group="net.java.dev.jna" name="jna" version="5.17.0">
+         <artifact name="jna-5.17.0-sources.jar">
+            <sha256 value="1e8dd4205deab6eb9d6045ad9e69a8754fc21029d56ede1dcd9f22a5e06571a7" origin="Maven Central"/>
+         </artifact>
+         <artifact name="jna-5.17.0.jar">
+            <sha256 value="b3a9408e7c51e08ef0e3bfcc08f443f6ec0f6191ba8cd7c18d53d2b22e5bdbc0" origin="Maven Central"/>
+         </artifact>
+         <artifact name="jna-5.17.0.pom">
+            <sha256 value="501a0ff05d84a4ad10f6de25be94f49398b70a31be8f3a0ed9f4c6b44fbefee4" origin="Maven Central"/>
+         </artifact>
+      </component>
    </components>
 </verification-metadata>

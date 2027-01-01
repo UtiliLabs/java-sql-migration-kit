@@ -40,7 +40,7 @@ jobs:
         run: bash gradlew clean check
       - name: Windows file boundary contracts
         if: matrix.os == 'windows-latest' && matrix.runtime == '21'
-        run: .\gradlew.bat test --tests io.utililabs.jsm.CoreContractTest
+        run: .\gradlew.bat test --tests io.utililabs.jsm.CoreContractTest --tests io.utililabs.jsm.cli.ApplyContractTest.windowsGitPathAndHardLinkGuard --tests io.utililabs.jsm.cli.ApplyContractTest.cliRecoveryRespectsProviderAndMixedRootIdentities
       - name: Run packaged JAR on selected JVM
         env:
           JSM_EXPECTED_RUNTIME: ${{ matrix.runtime }}

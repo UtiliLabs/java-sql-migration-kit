@@ -22,30 +22,38 @@ final class WriteTransaction {
         final FileLock lock;
         final DirectoryStream<Path> opened;
         final SecureDirectoryStream<Path> source;
+        final WindowsFiles windows;
+        private String windowsKey;
 
         static void requireProvider(Path parent,DirectoryStream<Path> stream) throws IOException {
             if (!SourceScope.replacementProvider(parent,stream))
                 throw new IOException("ATOMIC_SOURCE_REPLACEMENT_UNAVAILABLE");
         }
 
-        Target(Path path) throws IOException {
+        Target(Path path,WindowsFiles pins) throws IOException {
             this.path=path; parent=path.getParent();
+            windows=WindowsFiles.supports(parent)?pins:null;
             opened=Files.newDirectoryStream(parent);
             FileChannel file=null;
             Object reserved=null;
             boolean ready=false;
             try {
                 requireProvider(parent,opened);
-                source=(SecureDirectoryStream<Path>)opened;
+                source=windows==null?(SecureDirectoryStream<Path>)opened:null;
+                if (windows!=null) windows.pin(parent);
                 Path coordination=parent.resolve(".jsm").resolve("write-coordination");
                 try { LocalOutput.createDirectory(coordination); }
                 catch (FileAlreadyExistsException concurrent) { /* Check the shared coordination directory below. */ }
                 LocalOutput.requirePrivateDirectory(coordination);
                 store=coordination;
+                if (windows!=null) windows.pin(store);
                 String name=FileInput.hash(path.toString().getBytes(StandardCharsets.UTF_8));
                 pending=store.resolve(name+".pending");
                 lockPath=store.resolve(name+".lock");
-                try { Files.createFile(lockPath,PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))); }
+                try {
+                    if (windows==null) Files.createFile(lockPath,PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+                    else try (FileChannel created=LocalOutput.createFile(lockPath)) { created.force(true); }
+                }
                 catch (FileAlreadyExistsException existing) { /* Verify the existing coordination file below. */ }
                 lockKey=coordinationIdentity();
                 if (!held.add(lockKey)) throw new IOException("SOURCE_LOCKED");
@@ -82,6 +90,7 @@ final class WriteTransaction {
 
         private Object coordinationIdentity() throws IOException {
             BasicFileAttributes attrs=WriteSet.identity(lockPath);
+            if (windows!=null && attrs.size()==0) return WindowsFiles.key(lockPath);
             if (attrs.fileKey()==null || attrs.size()!=0 || WriteSet.hasOtherLinks(lockPath,true))
                 throw new IOException("SOURCE_LOCKED");
             return attrs.fileKey();
@@ -101,6 +110,12 @@ final class WriteTransaction {
         BasicFileAttributes identity() throws IOException {
             requireLock();
             BasicFileAttributes absolute=WriteSet.identity(path);
+            if (windows!=null) {
+                String key=WindowsFiles.key(path);
+                if (windowsKey!=null && !windowsKey.equals(key)) throw new IOException("SOURCE_CHANGED");
+                windowsKey=key;
+                return absolute;
+            }
             BasicFileAttributes anchored=requiredView(source,path.getFileName(),BasicFileAttributeView.class).readAttributes();
             if (absolute.fileKey()==null) throw new IOException("SOURCE_IDENTITY_UNAVAILABLE");
             if (!absolute.fileKey().equals(anchored.fileKey())) throw new IOException("SOURCE_SCOPE_CHANGED");
@@ -127,7 +142,8 @@ final class WriteTransaction {
         }
 
         void verifyExtendedPermissions(BooleanSupplier cancelled) throws IOException {
-            verifyExtendedPermissions(path,cancelled);
+            if (windows!=null) WindowsFiles.permissions(path);
+            else verifyExtendedPermissions(path,cancelled);
         }
 
         private static void verifyExtendedPermissions(Path path,BooleanSupplier cancelled) throws IOException {
@@ -153,6 +169,10 @@ final class WriteTransaction {
         }
 
         String permissions(BasicFileAttributes current) throws IOException {
+            if (windows!=null) {
+                verifyIdentity(current,identity());
+                return WindowsFiles.permissions(path);
+            }
             PosixFileAttributes attrs=requiredView(source,path.getFileName(),PosixFileAttributeView.class).readAttributes();
             verifyIdentity(current,attrs);
             return permissions(attrs);
@@ -221,12 +241,88 @@ final class WriteTransaction {
                 throw new IOException("JOURNAL_AUTHORITY_MISMATCH");
         }
 
+        private interface Action { void run() throws IOException; }
+
+        private void commit(BasicFileAttributes current,FileTime restored,WriteJournal.Record record,
+                            BooleanSupplier cancelled,ReplacementCount replaced,WriteJournal journal,String authority,
+                            String recoveryState,WriteSet.SchemaGuard schemas,GitGuard git,String originalPermissions,
+                            Action check,Action move) throws IOException {
+            WriteSet.requireActive(cancelled);
+            verifyIdentity(current,identity());
+            requirePermissions(current,originalPermissions);
+            String cursor=recoveryState;
+            if (cursor==null) {
+                replaced.arm(journal,replaced.count+1);
+                cursor=replaced.cursor;
+            }
+            WriteSet.requireActive(cancelled);
+            // No application callbacks between the final content checks
+            // and move. A callback can change bytes in place and restore
+            // timestamps without changing the file key or length.
+            BooleanSupplier interrupted=Thread.currentThread()::isInterrupted;
+            if (recoveryState==null) journal.requireRecoveryData(replaced.count,interrupted);
+            if (git!=null) git.requireCurrent(interrupted);
+            verifyExtendedPermissions(interrupted);
+            if (schemas!=null) schemas.requireIdentity();
+            verifyIdentity(current,identity());
+            requireCurrent(path,current,restored==null?record.before:record.after,interrupted);
+            check.run();
+            verifyIdentity(current,identity());
+            requirePermissions(current,originalPermissions);
+            WriteSet.requireActive(interrupted);
+            requireMarkers(journal,authority);
+            if (!cursor.equals(journal.state())) throw new IOException("JOURNAL_AUTHORITY_MISMATCH");
+            if (git!=null) requireNoResult(git.veto);
+            replaced.inFlight=true;
+            move.run();
+            replaced.inFlight=false;
+            replaced.count++;
+        }
+
         void replace(byte[] data,BasicFileAttributes current,FileTime restored,WriteJournal.Record record,
                      BooleanSupplier cancelled,ReplacementCount replaced,WriteJournal journal,String authority,String recoveryState,
                      WriteSet.SchemaGuard schemas,GitGuard git) throws IOException {
             WriteJournal.requireSpace(store,data.length);
             String expected=record.permissionsHash;
             Path temp=parent.getFileSystem().getPath(".jsm-"+UUID.randomUUID()+".tmp");
+            if (windows!=null) {
+                Path draft=parent.resolve(temp);
+                String original=permissions(current);
+                requirePermissions(current,expected);
+                String created=null;
+                try {
+                    try (FileChannel output=FileChannel.open(draft,StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE,
+                            LinkOption.NOFOLLOW_LINKS)) {
+                        created=WindowsFiles.key(draft);
+                        if (!original.equals(WindowsFiles.permissions(draft))) throw new IOException("SOURCE_ATTRIBUTES_CHANGED");
+                        java.nio.ByteBuffer buffer=java.nio.ByteBuffer.wrap(data);
+                        while (buffer.hasRemaining()) {
+                            WriteSet.requireActive(cancelled);
+                            if (output.write(buffer)<=0) throw new IOException("SOURCE_SYNC_UNAVAILABLE");
+                        }
+                        output.force(true);
+                    }
+                    final String key=created;
+                    if (restored!=null) Files.setLastModifiedTime(draft,restored);
+                    BasicFileAttributes ready=WriteSet.identity(draft);
+                    if (restored!=null && !restored.equals(ready.lastModifiedTime()))
+                        throw new IOException("SOURCE_ATTRIBUTES_UNCONFIRMED");
+                    commit(current,restored,record,cancelled,replaced,journal,authority,recoveryState,schemas,git,original,()->{
+                        requireCurrent(draft,ready,restored==null?record.after:record.before,Thread.currentThread()::isInterrupted);
+                        if (!original.equals(WindowsFiles.permissions(draft))) throw new IOException("SOURCE_ATTRIBUTES_CHANGED");
+                    },()->{
+                        if (!key.equals(WindowsFiles.key(draft)) || !windowsKey.equals(WindowsFiles.key(path)))
+                            throw new IOException("SOURCE_CHANGED");
+                        WindowsFiles.publish(draft,path);
+                        windowsKey=key;
+                    });
+                    created=null;
+                } finally {
+                    if (created!=null && Files.exists(draft,LinkOption.NOFOLLOW_LINKS) && created.equals(WindowsFiles.key(draft)))
+                        Files.delete(draft);
+                }
+                return;
+            }
             Path name=path.getFileName();
             PosixFileAttributes previous=requiredView(source,name,PosixFileAttributeView.class).readAttributes();
             verifyIdentity(current,previous);
@@ -270,36 +366,9 @@ final class WriteTransaction {
                                 restored!=null && !restored.equals(ready.lastModifiedTime()))
                             throw new IOException("SOURCE_ATTRIBUTES_UNCONFIRMED");
                     }
-                    WriteSet.requireActive(cancelled);
-                    verifyIdentity(current,identity());
-                    requirePermissions(current,originalPermissions);
-                    String cursor=recoveryState;
-                    if (cursor==null) {
-                        replaced.arm(journal,replaced.count+1);
-                        cursor=replaced.cursor;
-                    }
-                    WriteSet.requireActive(cancelled);
-                    // No application callbacks between the final content checks
-                    // and move. A callback can change bytes in place and restore
-                    // timestamps without changing the file key or length.
-                    BooleanSupplier interrupted=Thread.currentThread()::isInterrupted;
-                    if (recoveryState==null) journal.requireRecoveryData(replaced.count,interrupted);
-                    if (git!=null) git.requireCurrent(interrupted);
-                    verifyExtendedPermissions(interrupted);
-                    if (schemas!=null) schemas.requireIdentity();
-                    verifyIdentity(current,identity());
-                    requireCurrent(path,current,restored==null?record.before:record.after,interrupted);
-                    requireDraft(staging,temp,ready,restored==null?record.after:record.before,interrupted);
-                    verifyIdentity(current,identity());
-                    requirePermissions(current,originalPermissions);
-                    WriteSet.requireActive(interrupted);
-                    requireMarkers(journal,authority);
-                    if (!cursor.equals(journal.state())) throw new IOException("JOURNAL_AUTHORITY_MISMATCH");
-                    if (git!=null) requireNoResult(git.veto);
-                    replaced.inFlight=true;
-                    staging.move(temp,source,name);
-                    replaced.inFlight=false;
-                    replaced.count++;
+                    commit(current,restored,record,cancelled,replaced,journal,authority,recoveryState,schemas,git,
+                            originalPermissions,()->requireDraft(staging,temp,ready,restored==null?record.after:record.before,
+                                    Thread.currentThread()::isInterrupted),()->staging.move(temp,source,name));
                     created=null;
                     WriteJournal.forceDirectory(parent);
                     WriteJournal.forceDirectory(store);
@@ -315,6 +384,7 @@ final class WriteTransaction {
 
     private static final class Locked implements AutoCloseable {
         private ApplyResult outcome;
+        private final WindowsFiles pins=new WindowsFiles();
         final Map<String,Target> byKey=new LinkedHashMap<>();
         Locked(Map<String,Path> paths,SourceScope scope,BooleanSupplier cancelled) throws IOException {
             preflight(paths.values(),scope,cancelled);
@@ -323,7 +393,7 @@ final class WriteTransaction {
             try {
                 for (Map.Entry<String,Path> item:sorted) {
                     WriteSet.requireActive(cancelled);
-                    byKey.put(item.getKey(),new Target(item.getValue()));
+                    byKey.put(item.getKey(),new Target(item.getValue(),pins));
                 }
             } catch (IOException | RuntimeException ex) {
                 try { close(); }
@@ -331,7 +401,10 @@ final class WriteTransaction {
                 throw ex;
             }
         }
-        public void close() throws IOException { closeTargets(byKey.values()); }
+        public void close() throws IOException {
+            try { closeTargets(byKey.values()); }
+            finally { pins.close(); }
+        }
     }
 
     // Probe each store before creating coordination files. Target repeats the
@@ -988,7 +1061,7 @@ final class WriteTransaction {
         if (!FileInput.hash(value).equals(expected)) throw new IOException("SOURCE_OR_BACKUP_HASH_MISMATCH");
     }
     private static void verifyIdentity(BasicFileAttributes expected,BasicFileAttributes actual) throws IOException {
-        if (expected==null || expected.fileKey()==null) throw new IOException("SOURCE_CHANGED");
+        if (expected==null || expected.fileKey()==null && File.separatorChar!='\\') throw new IOException("SOURCE_CHANGED");
         WriteSet.checkIdentity(expected,actual);
     }
     // A second valid diff is not proof that the user left the index alone.
@@ -1017,6 +1090,11 @@ final class WriteTransaction {
         }
     }
 
+    // Git check-attr echoes the spelling supplied, while the index always uses '/'.
+    private static String gitPath(Path relative) {
+        return relative.toString().replace(File.separatorChar,'/');
+    }
+
     private static String checkGit(WriteSet.FilePatch file,boolean allowDirty,byte[] before,
                                    MigrationRequest request,MigrationResult live,BooleanSupplier cancelled) throws IOException {
         Path path=file.path;
@@ -1029,13 +1107,13 @@ final class WriteTransaction {
             if (marker.isSymbolicLink() || marker.isOther() || !(marker.isDirectory() || marker.isRegularFile()))
                 throw new IOException("GIT_STATUS_UNAVAILABLE");
             Path relative=dir.relativize(path);
-            List<String> attributes=Arrays.asList("check-attr","-z","filter","working-tree-encoding","--",relative.toString());
+            List<String> attributes=Arrays.asList("check-attr","-z","filter","working-tree-encoding","--",gitPath(relative));
             String filter=git(dir,cancelled,attributes);
             java.nio.charset.Charset encoding=requireGitAttributes(filter,relative);
-            List<String> index=Arrays.asList("ls-files","-v","--stage","-z","--",relative.toString());
+            List<String> index=Arrays.asList("ls-files","-v","--stage","-z","--",gitPath(relative));
             String tracked=git(dir,cancelled,index);
             requireTrackedFile(tracked,relative);
-            List<String> status=Arrays.asList("status","--porcelain=v2","-z","--untracked-files=all","--",relative.toString());
+            List<String> status=Arrays.asList("status","--porcelain=v2","-z","--untracked-files=all","--",gitPath(relative));
             String dirty=git(dir,cancelled,status);
             String changes="";
             if (!dirty.isEmpty()) {
@@ -1073,7 +1151,7 @@ final class WriteTransaction {
     // identical XY flags can describe different HEAD blobs after a checkout.
     // Splitting only the fixed header preserves spaces and tabs in the path.
     static String requireDirtyFile(String status,Path relative,String tracked) throws IOException {
-        String path=relative.toString().replace(File.separatorChar,'/');
+        String path=gitPath(relative);
         String[] fields=status==null?new String[0]:status.split(" ",9);
         if (fields.length!=9 || !"1".equals(fields[0]) || !"N...".equals(fields[2]) ||
                 !Arrays.asList(".M","M.","MM").contains(fields[1]) ||
@@ -1089,7 +1167,7 @@ final class WriteTransaction {
 
     static java.nio.charset.Charset requireGitAttributes(String attributes,Path relative) throws IOException {
         java.nio.charset.Charset encoding=null;
-        String path=relative.toString().replace(File.separatorChar,'/');
+        String path=gitPath(relative);
         int offset=0;
         for (String key:Arrays.asList("filter","working-tree-encoding")) {
             String prefix=path+'\0'+key+'\0';
@@ -1113,7 +1191,7 @@ final class WriteTransaction {
         // ls-files -v --stage -z. Require one ordinary, stage-zero entry;
         // retain the full path even when it contains tabs or line breaks.
         int tab=tracked.indexOf('\t');
-        String path=relative.toString().replace(File.separatorChar,'/');
+        String path=gitPath(relative);
         if (tab<0 || tab>80 || path.indexOf('\uFFFD')>=0 ||
                 !tracked.substring(0,tab).matches("H 100(?:644|755) (?:[0-9a-f]{40}|[0-9a-f]{64}) 0") ||
                 !tracked.substring(tab+1).equals(path+'\0'))
@@ -1142,7 +1220,7 @@ final class WriteTransaction {
                 "--no-renames","--unified=0","--inter-hunk-context=0"));
         if (staged) args.add("--cached");
         args.add("--");
-        args.add(relative.toString());
+        args.add(gitPath(relative));
         return git(directory,cancelled,args);
     }
 

@@ -285,7 +285,8 @@ final class WriteJournal {
         BasicFileAttributes created=storeOwned(stage,payload,()->false);
         try {
             requireOwnedBytes(stage,created,payload,payload.length);
-            Files.move(stage,published,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+            if (WindowsFiles.supports(directory)) WindowsFiles.publish(stage,published);
+            else Files.move(stage,published,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException | RuntimeException failure) {
             try { discardPartial(stage,created,payload,payload.length); }
             catch (IOException | SecurityException cleanup) { failure.addSuppressed(cleanup); }
@@ -297,6 +298,8 @@ final class WriteJournal {
     }
 
     static void forceDirectory(Path directory) throws IOException {
+        // NTFS publication uses MOVEFILE_WRITE_THROUGH after flushing the file.
+        if (WindowsFiles.supports(directory)) return;
         try (FileChannel channel=FileChannel.open(directory,StandardOpenOption.READ)) { channel.force(true); }
     }
 }

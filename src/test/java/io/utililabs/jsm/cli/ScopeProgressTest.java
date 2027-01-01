@@ -232,7 +232,8 @@ public class ScopeProgressTest {
         assertFalse(status.get("source[2]").getAsBoolean());
         assertEquals("NOT_CHECKED",status.get("source[2].inPlaceProvider").getAsString());
         try (DirectoryStream<Path> stream=Files.newDirectoryStream(root)) {
-            boolean available=stream instanceof SecureDirectoryStream && Files.getFileStore(root).supportsFileAttributeView("posix");
+            boolean available=java.io.File.separatorChar=='\\' && "NTFS".equalsIgnoreCase(Files.getFileStore(root).type())
+                    || stream instanceof SecureDirectoryStream && Files.getFileStore(root).supportsFileAttributeView("posix");
             assertEquals(available?"AVAILABLE":"ATOMIC_SOURCE_REPLACEMENT_UNAVAILABLE",
                     status.get("source[1].inPlaceProvider").getAsString());
             assertEquals(!available,status.has("inPlaceAction"));

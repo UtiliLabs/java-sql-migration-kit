@@ -18,6 +18,7 @@ java {
 dependencies {
     implementation 'com.github.jsqlparser:jsqlparser:4.9'
     implementation 'info.picocli:picocli:4.7.7'
+    implementation 'net.java.dev.jna:jna:5.17.0'
     implementation 'com.google.code.gson:gson:2.13.2'
     implementation 'org.yaml:snakeyaml:2.4'
     implementation 'com.github.javaparser:javaparser-core:3.27.1'
@@ -57,6 +58,7 @@ def packagedLicenses = [
     'com.github.jsqlparser:jsqlparser:4.9': 'Apache-2.0',
     'com.github.javaparser:javaparser-core:3.27.1': 'Apache-2.0',
     'info.picocli:picocli:4.7.7': 'Apache-2.0',
+    'net.java.dev.jna:jna:5.17.0': 'Apache-2.0',
     'com.google.code.gson:gson:2.13.2': 'Apache-2.0',
     'com.google.errorprone:error_prone_annotations:2.41.0': 'Apache-2.0',
     'org.yaml:snakeyaml:2.4': 'Apache-2.0'
@@ -201,7 +203,8 @@ def verifyDistribution = tasks.register('verifyDistribution') {
                     throw new GradleException('Offline product references JDBC execution API: ' + line.trim())
                 if (dependency ==~ transport)
                     throw new GradleException('Offline product references a network API: ' + line.trim())
-                if ((columns[0] ==~ core) && !(dependency ==~ core) &&
+                if ((columns[0] ==~ core) &&
+                        !(columns[0] ==~ /io\.utililabs\.jsm\.source\.WindowsFiles(\$.*)?/ && dependency.startsWith('com.sun.jna.')) && !(dependency ==~ core) &&
                         !['java.', 'javax.', 'net.sf.jsqlparser.', 'com.google.gson.'].any { dependency.startsWith(it) })
                     throw new GradleException('SQL core depends on an adapter: ' + line.trim())
             }

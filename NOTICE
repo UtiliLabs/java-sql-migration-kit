@@ -9,4 +9,5 @@ Gson 2.13.2, Error Prone Annotations 2.41.0 and SnakeYAML 2.4 are
 distributed under the Apache License, Version 2.0. Dependency license
 texts are included under META-INF/licenses.
 
+Java Native Access 5.17.0 is used under the Apache License, Version 2.0.
 JavaParser Core 3.27.1 is used under the Apache License, Version 2.0.

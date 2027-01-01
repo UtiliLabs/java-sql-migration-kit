@@ -203,7 +203,7 @@ public final class SourceScope {
     /** Necessary provider capabilities, not a guarantee of writability or
      * an authorization to apply. Actual moves repeat this on the held stream. */
     public static boolean replacementProvider(Path parent,DirectoryStream<Path> stream) throws IOException {
-        return stream instanceof SecureDirectoryStream && Files.getFileStore(parent).supportsFileAttributeView("posix");
+        return WindowsFiles.supports(parent) || stream instanceof SecureDirectoryStream && Files.getFileStore(parent).supportsFileAttributeView("posix");
     }
 
     public static boolean protectedName(Path path) {

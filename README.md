@@ -214,7 +214,7 @@ java -jar jsm.jar convert --source project --from oracle --to postgresql --apply
 
 JSM이 계획 생성과 검증을 거쳐 변경이 필요한 원본 파일만 수정합니다. 별도로 `verify`나 `apply`를 실행할 필요가 없습니다. `-A`를 생략하면 기본값은 미리보기입니다. 검토가 필요한 항목이 있으면 기본적으로 전체 적용을 차단합니다.
 
-**실제 반영 여부는 마지막 적용 상태와 변경 파일 수로 확인하세요.** 진행률 100%는 해당 단계의 처리가 끝났다는 뜻입니다. `APPLIED`는 원본에 반영됐다는 뜻입니다. Windows 등에서 `ATOMIC_SOURCE_REPLACEMENT_UNAVAILABLE`이 나오면 원본은 유지됩니다. 아래의 새 폴더 내보내기를 사용하세요.
+**실제 반영 여부는 마지막 적용 상태와 변경 파일 수로 확인하세요.** 진행률 100%는 해당 단계의 처리가 끝났다는 뜻입니다. `APPLIED`는 원본에 반영됐다는 뜻입니다. Windows 로컬 NTFS와 Linux의 안전한 원자적 교체를 지원하는 경로에서 원본을 바로 수정합니다. 파일을 옮길 필요 없이 `git diff`로 변경 내용을 확인하세요. `ATOMIC_SOURCE_REPLACEMENT_UNAVAILABLE`이면 적용 상태와 복구 기록을 확인하세요.
 
 보고서는 실행한 위치의 `.jsm/runs/<실행 ID>/`에 따로 저장됩니다. `report.html`, `report.xlsx`, `report.json`은 분석 결과이며, `plan.json`은 변환 계획입니다. 실제 적용 결과는 `application-*.json`을 확인하세요.
 

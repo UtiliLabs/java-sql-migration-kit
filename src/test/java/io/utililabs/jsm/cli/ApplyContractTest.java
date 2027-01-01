@@ -43,6 +43,27 @@ public class ApplyContractTest {
         assertArrayEquals(SQL.getBytes(StandardCharsets.UTF_8),Files.readAllBytes(source));
     }
 
+    @Test public void windowsGitPathAndHardLinkGuard() throws Exception {
+        assumeTrue(java.io.File.separatorChar=='\\');
+        Path root=temporary.getRoot().toPath().toRealPath();
+        assumeTrue("NTFS".equalsIgnoreCase(Files.getFileStore(root).type()));
+        Path project=Files.createDirectory(root.resolve("project"));
+        Path file=project.resolve("한글.sql");
+        write(file,SQL);
+        for (String[] args:new String[][]{{"git","init","-q"},{"git","add","project"},
+                {"git","-c","user.name=Test","-c","user.email=test@example.invalid","commit","-qm","fixture"}}) {
+            assertEquals(0,new ProcessBuilder(args).directory(root.toFile()).inheritIO().start().waitFor());
+        }
+        Path alias=Files.createLink(root.resolve("alias.sql"),file);
+        String[] args={"c","-q","-A","-s",project.toString(),"-f","sqlserver","-t","postgresql","-o",root.resolve("first").toString()};
+        assertTrue(Main.commandLine().execute(args)!=0);
+        assertArrayEquals(SQL.getBytes(StandardCharsets.UTF_8),Files.readAllBytes(alias));
+        Files.delete(alias);
+        args[args.length-1]=root.resolve("second").toString();
+        assertEquals(0,Main.commandLine().execute(args));
+        assertArrayEquals(SQL.replace("[Value]","\"Value\"").getBytes(StandardCharsets.UTF_8),Files.readAllBytes(file));
+    }
+
     @Test public void cliRecoveryRespectsProviderAndMixedRootIdentities() throws Exception {
         Path root=temporary.getRoot().toPath().toRealPath();
         Path first=Files.createDirectory(root.resolve("one")),second=Files.createDirectory(root.resolve("다른 경로"));
@@ -58,7 +79,8 @@ public class ApplyContractTest {
         byte[] manifest=Files.readAllBytes(Paths.get(plan));
         boolean supported;
         try (DirectoryStream<Path> stream=Files.newDirectoryStream(root)) {
-            supported=stream instanceof SecureDirectoryStream && Files.getFileStore(root).supportsFileAttributeView("posix");
+            supported=java.io.File.separatorChar=='\\' && "NTFS".equalsIgnoreCase(Files.getFileStore(root).type())
+                    || stream instanceof SecureDirectoryStream && Files.getFileStore(root).supportsFileAttributeView("posix");
         }
         java.io.StringWriter out=new java.io.StringWriter();
         int exit=Main.commandLine().setOut(new java.io.PrintWriter(out,true)).execute("ap","-q","-p",plan,"-C",config);
