@@ -106,9 +106,9 @@ public final class FileInput {
      */
     public static boolean sameWrittenFile(BasicFileAttributes created,BasicFileAttributes current) {
         if (created==null || current==null || !created.isRegularFile() || !current.isRegularFile() ||
-                created.fileKey()==null || !created.fileKey().equals(current.fileKey())) return false;
+                !Objects.equals(created.fileKey(),current.fileKey())) return false;
         return created.creationTime().equals(current.creationTime()) ||
-                java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("unix") &&
+                created.fileKey()!=null && java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("unix") &&
                 created.creationTime().equals(created.lastModifiedTime()) &&
                 current.creationTime().equals(current.lastModifiedTime());
     }
