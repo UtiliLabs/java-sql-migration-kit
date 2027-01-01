@@ -41,6 +41,34 @@ java -jar jsm.jar convert --source "C:\dev\project" --from oracle --to postgresq
 
 Linux/macOS에서는 경로만 `/home/user/project` 등의 실제 경로로 바꿉니다. `--source`는 디렉터리 또는 하나의 파일입니다. 결과는 기본적으로 실행 디렉터리의 `.jsm/runs/<run-id>`에 저장되며 `--output`으로 새 작업 디렉터리를 지정할 수 있습니다. 출력 경로의 기존 계획을 덮어쓰지 않습니다.
 
+### 한 번에 변환하고 원본에 적용하기
+
+`project` 폴더와 하위 폴더를 대상으로 다음 두 명령 중 **하나만** 실행하세요. `-A`는 `--apply`의 단축어입니다.
+
+```shell
+java -jar jsm.jar c -s project -f oracle -t postgresql -A
+java -jar jsm.jar convert --source project --from oracle --to postgresql --apply
+```
+
+JSM이 계획 생성과 검증을 거쳐 변경이 필요한 원본 파일만 수정합니다. 별도로 `verify`나 `apply`를 실행할 필요가 없습니다. `-A`를 생략하면 기본값은 미리보기입니다. 검토가 필요한 항목이 있으면 기본적으로 전체 적용을 차단합니다.
+
+**실제 반영 여부는 마지막 적용 상태와 변경 파일 수로 확인하세요.** 진행률 100%는 해당 단계의 처리가 끝났다는 뜻입니다. `APPLIED`는 원본에 반영됐다는 뜻입니다. Windows 등에서 `ATOMIC_SOURCE_REPLACEMENT_UNAVAILABLE`이 나오면 원본은 유지됩니다. 아래의 새 폴더 내보내기를 사용하세요.
+
+보고서는 실행한 위치의 `.jsm/runs/<실행 ID>/`에 따로 저장됩니다. `report.html`, `report.xlsx`, `report.json`은 분석 결과이며, `plan.json`은 변환 계획입니다. 실제 적용 결과는 `application-*.json`을 확인하세요.
+
+### 새 폴더로 내보내기
+
+원본을 유지하거나 파일 시스템에서 원본 교체를 지원하지 않을 때 사용합니다. 다음 예시는 `project`를 분석하고 변경 파일만 `migrated`로 내보냅니다. 두 출력 경로는 새 경로로 지정하세요.
+
+```shell
+java -jar jsm.jar c -s project -f oracle -t postgresql -o .jsm/migration
+java -jar jsm.jar ap -p .jsm/migration/plan.json -o migrated
+```
+
+**이미 계획이 있다면 두 번째 명령만 실행하세요.** `-p`에는 콘솔에 표시된 실행 폴더 안의 실제 `plan.json` 경로를 넣습니다. 적용 시 계획과 입력을 다시 대조합니다. 계획 생성 이후 원본이나 설정이 달라졌다면 새 계획이 필요합니다.
+
+`convert -o`는 계획과 보고서를 저장할 위치입니다. `apply -o`는 변경된 파일을 내보낼 위치입니다. 변경하지 않은 파일은 복사하지 않습니다.
+
 ## 2. 지원 DB 및 의미 계약
 
 | DB ID | 기준 버전 | 주요 주의점 |
@@ -56,7 +84,7 @@ Oracle의 `--from-version`과 `--to-version`은 `11gR2`, `12cR1`, `12cR2`, `23ai
 
 SQL Server의 `--from-version`과 `--to-version`에는 출시 연도 또는 JDBC 주 버전을 지정합니다. 예를 들어 `2022`와 `16`은 같은 버전으로 해석합니다. `16.0`처럼 부 버전까지 지정하면 로컬 버전 근거의 부 버전까지 대조합니다. [Microsoft SQL Server 버전 및 빌드 표](https://learn.microsoft.com/en-us/troubleshoot/sql/releases/download-and-install-latest-updates)
 
-**주요 대상은 Oracle, PostgreSQL, MySQL, MariaDB 사이의 12개 방향입니다.** SQL Server와 Tibero를 포함하는 나머지 18개 방향은 호환 용도로 제공합니다. 해당 방향은 적용 전에 별도로 검수하세요.
+**Oracle, PostgreSQL, MySQL, MariaDB, SQL Server, Tibero 6종 DB 간 전체 30방향을 지원합니다.** 각 DB를 원본으로 선택하고 나머지 5종 중 하나를 대상으로 지정합니다.
 
 행은 원본 DB, 열은 대상 DB입니다. ✓는 변환 계획을 생성할 수 있는 방향을 나타냅니다. 같은 DB(—)는 `analyze`로 분석할 수 있습니다. 개별 SQL의 변환 가능 여부는 구문, 타입 및 세션 조건에 따라 달라집니다. 정적 검증은 DB에서 실행한 결과를 보증하지 않습니다.
 

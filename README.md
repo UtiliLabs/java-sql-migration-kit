@@ -136,7 +136,7 @@ select /* 고객 정보 조회 */ nvl(customer_name, '미등록') as "CustomerNa
 
 ## 지원 데이터베이스
 
-**주요 대상은 Oracle, PostgreSQL, MySQL, MariaDB 사이의 12개 방향입니다.** SQL Server와 Tibero를 포함하는 나머지 18개 방향은 호환 용도로 제공합니다. 해당 방향은 적용 전에 별도로 검수하세요.
+**Oracle, PostgreSQL, MySQL, MariaDB, SQL Server, Tibero 6종 DB 간 전체 30방향을 지원합니다.** 각 DB를 원본으로 선택하고 나머지 5종 중 하나를 대상으로 지정합니다.
 
 행은 원본 DB, 열은 대상 DB입니다. ✓는 변환 계획을 생성할 수 있는 방향을 나타냅니다. 같은 DB(—)는 `analyze`로 분석할 수 있습니다. 개별 SQL의 변환 가능 여부는 구문, 타입 및 세션 조건에 따라 달라집니다. 정적 검증은 DB에서 실행한 결과를 보증하지 않습니다.
 
@@ -203,9 +203,24 @@ JPA의 Native SQL은 SQL 변환 대상으로, JPQL 및 ORM이 생성하는 쿼�
 
 [최신 릴리즈](https://github.com/UtiliLabs/java-sql-migration-kit/releases/latest)에서 버전이 표시된 JAR와 `SHA256SUMS.txt`를 같은 폴더에 받으세요. [무결성 확인 및 설치](doc/USER-GUIDE.md#설치-및-무결성-확인) 후 시작합니다.
 
-**첫 실행에서는 복사본을 확인하세요.** `convert`로 계획을 만들고 `verify`로 재검증합니다. `apply --output`으로 변경 파일을 새 폴더에 내보낸 뒤 원본과 비교하세요. 실제 업무 데이터에서의 결과와 성능은 담당자가 별도 환경에서 확인합니다.
+### 한 번에 변환하고 원본에 적용하기
 
-### 2. 프로젝트 전체 분석 및 미리보기
+`project` 폴더와 하위 폴더를 대상으로 다음 두 명령 중 **하나만** 실행하세요. `-A`는 `--apply`의 단축어입니다.
+
+```shell
+java -jar jsm.jar c -s project -f oracle -t postgresql -A
+java -jar jsm.jar convert --source project --from oracle --to postgresql --apply
+```
+
+JSM이 계획 생성과 검증을 거쳐 변경이 필요한 원본 파일만 수정합니다. 별도로 `verify`나 `apply`를 실행할 필요가 없습니다. `-A`를 생략하면 기본값은 미리보기입니다. 검토가 필요한 항목이 있으면 기본적으로 전체 적용을 차단합니다.
+
+**실제 반영 여부는 마지막 적용 상태와 변경 파일 수로 확인하세요.** 진행률 100%는 해당 단계의 처리가 끝났다는 뜻입니다. `APPLIED`는 원본에 반영됐다는 뜻입니다. Windows 등에서 `ATOMIC_SOURCE_REPLACEMENT_UNAVAILABLE`이 나오면 원본은 유지됩니다. 아래의 새 폴더 내보내기를 사용하세요.
+
+보고서는 실행한 위치의 `.jsm/runs/<실행 ID>/`에 따로 저장됩니다. `report.html`, `report.xlsx`, `report.json`은 분석 결과이며, `plan.json`은 변환 계획입니다. 실제 적용 결과는 `application-*.json`을 확인하세요.
+
+[새 폴더로 내보내기](doc/USER-GUIDE.md#새-폴더로-내보내기) · [적용과 복구](#안전한-적용과-복구)
+
+### 2. 원본을 유지하고 먼저 살펴보기
 
 배포 JAR를 `jsm.jar`로 저장한 폴더에서 다음 예제를 실행합니다. PowerShell과 Linux 셸 모두 같은 명령을 사용할 수 있습니다.
 
@@ -261,8 +276,6 @@ java -jar jsm.jar ap -p .jsm/migration/plan.json
 `java -jar jsm.jar d -s .`로 원본 교체 환경을 먼저 확인하세요. `ATOMIC_SOURCE_REPLACEMENT_UNAVAILABLE`이 표시되면 `java -jar jsm.jar ap -p .jsm/migration/plan.json -o ../migrated-jsm`처럼 새 폴더에 변경 파일을 내보낼 수 있습니다.
 
 적용은 파일 경로와 이름을 유지하고 검증된 구간만 교체합니다. 기본적으로 검토 항목이 있으면 일괄 쓰기를 차단합니다. 파일시스템이 안전한 원자적 교체와 원본 수정 시각의 정밀도 보존을 지원해야 하며 결과의 `journal` 필드에서 복구 기록 위치를 확인할 수 있습니다. CLI는 계획 폴더에 검증(`verification-*.json`), 적용·내보내기(`application-*.json`), 복구(`recovery-*.json`) 결과를 실행별로 저장합니다.
-
-변환과 적용을 한 번에 요청하려면 `convert`에 `-A` 또는 `--apply`를 지정합니다. 미리보기에는 `-n` 또는 `--dry-run`을 사용합니다.
 
 ### 6. 기존 Git으로 확인
 
