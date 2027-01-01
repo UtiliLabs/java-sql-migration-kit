@@ -2,23 +2,35 @@
 
 <div align="center">
 
-**DB를 바꿔도, 팀이 작성한 SQL은 익숙한 모습 그대로.**
+**Java 프로젝트의 SQL을 새 데이터베이스에 맞게 바꾸고, 변경된 줄만 Git에서 확인하세요.**
 
-[**실행 JAR 다운로드**](https://github.com/UtiliLabs/java-sql-migration-kit/releases/latest)　·　[바로 시작하기](#quick-start)　·　[사용자 가이드](doc/USER-GUIDE.md)　·　[엔진 구조](#아키텍처)
+[**실행 JAR 다운로드**](https://github.com/UtiliLabs/java-sql-migration-kit/releases/latest) · [내 프로젝트에 적용](#quick-start) · [사용자 가이드](doc/USER-GUIDE.md) · [엔진 구조와 소스](#아키텍처)
 
 </div>
 
-Java SQL Migration Kit(JSM)는 SQL 파일과 Java 코드, MyBatis·iBATIS 매퍼에서 쿼리를 찾아 **DB 전환에 필요한 부분만 수정**합니다. DB 접속 없이 로컬에서 실행하고, 평소처럼 Git diff로 변경 내용을 검토하세요.
+**Java SQL Migration Kit(JSM)**는 폴더 하나를 지정하면 SQL 파일, Java 문자열, MyBatis·iBATIS 매퍼에 흩어진 쿼리를 찾아 변환합니다. 직접 판단해야 할 항목은 이유와 함께 보고서에 모아 줍니다. DB 계정이나 서버 연결 없이 로컬에서 JAR 하나로 실행합니다.
 
 ## Oracle → PostgreSQL 변환 예시
 
 ```diff
- -- 적용 요율
--SELECT CAST(12.50 AS NUMBER(9,2)) AS "Rate" FROM SYS.DUAL;
-+SELECT CAST(12.50 AS NUMERIC(9,2)) AS "Rate";
+-SELECT /* NUMBER */ CAST(12.50 AS NUMBER(9,2)) AS "Rate" FROM SYS.DUAL;
++SELECT /* NUMBER */ CAST(12.50 AS NUMERIC(9,2)) AS "Rate";
 ```
 
-`NUMBER`는 `NUMERIC`으로 바뀌고 `FROM SYS.DUAL`은 사라집니다. 업무 주석, 소수 두 자리, 애플리케이션이 읽는 컬럼 이름 `"Rate"`는 그대로 남습니다.
+같은 `NUMBER`가 두 번 나오지만 **타입만 바뀌고 주석은 남습니다.** PostgreSQL에서 필요 없는 `FROM SYS.DUAL`은 사라지고, 소수 자릿수와 Java에서 읽는 컬럼 이름 `"Rate"`는 유지됩니다.
+
+<details>
+<summary><strong>프로젝트 없이 직접 해보기</strong> · 파일 수정 없이 변환된 SQL만 출력</summary>
+
+[설치 안내](doc/USER-GUIDE.md#설치-및-무결성-확인)에 따라 `jsm.jar`를 준비하고 PowerShell 또는 Linux 터미널에서 아래 한 줄을 실행하세요.
+
+```shell
+echo 'SELECT /* NUMBER */ CAST(12.50 AS NUMBER(9,2)) AS "Rate" FROM SYS.DUAL;' | java -jar jsm.jar c -i -f oracle -t postgresql --include-sql-text -q
+```
+
+위 예시에서 `+`로 표시한 SQL이 출력됩니다. `--include-sql-text`는 SQL 원문을 출력하므로 공유 로그에 민감한 쿼리가 남지 않도록 주의하세요.
+
+</details>
 
 ## Quick Start
 
@@ -47,9 +59,20 @@ java -jar jsm.jar c -s "project" -f oracle -t postgresql -A
 
 ![JSM 공통 엔진이 파일과 DB 조건을 읽고 원문 위치와 SQL 의미를 분석한 뒤 검증 결과에 따라 변경 계획과 원문 유지로 나누는 과정](doc/images/engine.svg)
 
-**원문과 의미를 함께 추적합니다.** 예를 들어 주석 속 `NVL`과 실제 함수 호출을 구분한 뒤 함수의 입력값과 반환 타입을 분석합니다. 변경 후보는 대상 DB 문법으로 다시 읽어 원본과 대조합니다.
+CLI와 Java API가 **같은 변환 엔진**을 사용합니다. 원본과 대상 DB에 맞는 문법 규칙을 각각 선택하고, 변환한 SQL을 대상 문법으로 다시 분석합니다. 실제 DB에 쿼리를 실행하지 않는 정적 검증입니다.
 
-CLI와 Java API는 같은 엔진을 사용합니다. 원본과 대상 DB의 문법 규칙을 각각 선택해 30개 변환 방향에 적용합니다.
+<details>
+<summary><strong>개발자를 위한 소스 탐색</strong> · SQL을 읽고 검증한 뒤 파일에 반영하기까지</summary>
+
+| 단계 | 설계에서 중요한 점 | 구현 |
+| --- | --- | --- |
+| 원문 보존 | 원본 바이트와 문자 위치를 연결합니다. 수정하지 않는 구간은 원본 바이트를 복사합니다. | [SourceDocument](src/main/java/io/utililabs/jsm/source/SourceDocument.java) · [SqlLexer](src/main/java/io/utililabs/jsm/sql/SqlLexer.java) |
+| 의미 분석 | 값이 정의되고 사용되는 경로를 추적해 함수 입력과 결과 타입을 판단합니다. | [ValueFlow](src/main/java/io/utililabs/jsm/sql/ValueFlow.java) |
+| 변경 계획 | 원본과 대상의 방언을 구분하고 문장 안에서 바꿀 위치를 계산합니다. | [Dialect](src/main/java/io/utililabs/jsm/sql/Dialect.java) · [SqlEngine](src/main/java/io/utililabs/jsm/sql/SqlEngine.java) |
+| 독립 검증 | 변환 후보를 다시 파싱하고 토큰, 변경 범위, 결과 컬럼과 바인딩을 대조합니다. | [SqlVerifier](src/main/java/io/utililabs/jsm/sql/SqlVerifier.java) |
+| 적용과 복구 | 저장한 계획과 현재 파일을 대조하고 백업과 저널을 남겨 파일 단위로 복구합니다. | [PlanVerifier](src/main/java/io/utililabs/jsm/api/PlanVerifier.java) · [WriteTransaction](src/main/java/io/utililabs/jsm/api/WriteTransaction.java) |
+
+</details>
 
 [프레임워크별 처리](doc/USER-GUIDE.md#프레임워크별-처리) · [SQL 변환 규칙](doc/USER-GUIDE.md#sql-변환-규칙) · [파일과 데이터 보호](doc/USER-GUIDE.md#파일과-데이터-보호)
 
@@ -86,7 +109,7 @@ CLI와 Java API는 같은 엔진을 사용합니다. 원본과 대상 DB의 문�
 <details>
 <summary>전체 명령어와 저장한 계획 검증 예제</summary>
 
-맨 위의 폴더 변환 명령을 길게 쓴 예입니다. 이미 실행했다면 다시 실행할 필요가 없습니다.
+Quick Start의 폴더 변환 명령을 전체 옵션 이름으로 쓴 예입니다. 이미 실행했다면 다시 실행할 필요가 없습니다.
 
 ```shell
 java -jar jsm.jar convert --source "project" --from oracle --to postgresql --apply
