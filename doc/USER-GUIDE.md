@@ -1,6 +1,6 @@
 # Java SQL Migration Kit — 사용자 가이드
 
-[README](../README.md) · [YAML 설정](#5-yaml-및-기본값)
+[README](../README.md) · [명령어 목록](#4-cli-명령) · [단축어](#명령어와-옵션-단축어) · [변환 옵션](#변환-옵션과-기본값) · [YAML 설정](#5-yaml-및-기본값) · [Java API](#6-java-api) · [보고서](#8-보고서-판정-및-종료코드) · [복구](#9-적용-및-복구) · [오류 해결](#10-오류-해결)
 
 ## 1. 실행 환경 및 기본 사용
 
@@ -345,6 +345,10 @@ MyBatis/iBATIS 매퍼, namespace, 공통 include, 동적 조건·반복 및 파�
 
 ## 4. CLI 명령
 
+[단축어 표](#명령어와-옵션-단축어) · [변환 옵션과 기본값](#변환-옵션과-기본값) · [파일 선택과 인코딩](#파일-선택과-인코딩) · [적용과 출력](#적용과-출력)
+
+전체 명령은 `java -jar jsm.jar -h`, 변환 명령의 상세 옵션은 `java -jar jsm.jar c -h`로 확인하세요.
+
 | 명령 | 용도 / 입력 |
 | --- | --- |
 | `analyze` | source/from/to, 원본 분석·위험 평가 |
@@ -360,6 +364,8 @@ MyBatis/iBATIS 매퍼, namespace, 공통 include, 동적 조건·반복 및 파�
 
 `-h`와 `--help`는 주요 명령을 사용 빈도 순으로 표시합니다. `c -h`와 `convert --help`는 같은 명령의 입력 조건, 옵션·기본값 및 실행 예제를 표시합니다. `-V`와 `--version`은 JAR 버전을 표시합니다.
 
+### 명령어와 옵션 단축어
+
 | 단축형 | 전체형 | 단축형 | 전체형 |
 | --- | --- | --- | --- |
 | `c` | `convert` | `a` | `analyze` |
@@ -374,6 +380,7 @@ MyBatis/iBATIS 매퍼, namespace, 공통 include, 동적 조건·반복 및 파�
 | `-C` | `--config` | `-F` | `--format` |
 | `-i` | `--stdin` | `-n` | `--dry-run` |
 | `-q` | `--quiet` | `-h` | `--help` |
+| `-A` | `--apply` | `-v` | `--verbose` |
 
 PowerShell과 Linux 셸에서 아래 단축형과 전체형은 같은 표준입력 SQL을 분석합니다. 따옴표로 감싼 별칭과 주석 본문이 어떻게 보존되는지 결과의 `sql`에서 확인할 수 있습니다.
 
@@ -384,11 +391,22 @@ echo 'SELECT CAST(7 AS BIGINT) AS [OrderId] /* 업무 ID */' | java -jar jsm.jar
 
 Windows PowerShell 5.1에서 한글 표준입력을 사용할 때는 먼저 `$OutputEncoding = [Text.UTF8Encoding]::new($false)`를 실행합니다. 파일 입력에서는 `--encoding`으로 원본 인코딩을 지정할 수 있습니다.
 
+### 변환 옵션과 기본값
+
+파일을 변환할 때는 `-s`로 경로, `-f`로 원본 DB, `-t`로 대상 DB를 지정합니다. 기본 동작은 미리보기입니다. 원본을 바꾸려면 `-A`를 추가하세요.
+
+[파일 선택과 인코딩](#파일-선택과-인코딩) · [적용과 출력](#적용과-출력) · [YAML 설정 예제](#파일-탐색부터-보고서까지-설정하는-예제)
+
 | 옵션 | 동작 |
 | --- | --- |
 | `--source`, `--from`, `--to` | 입력 경로 및 DB ID |
 | `--from-version`, `--to-version` | 버전 프로필. 기본 `unspecified`. Tibero의 `SYS.DUAL` 단일 행 조회는 실제 사용 버전을 지정해야 합니다. |
 | `--from-recursion-limit`, `--to-recursion-limit` | 확인된 MySQL·MariaDB 세션 반복 한도. 양의 정수이며 생략 시 미확정 |
+
+#### 파일 선택과 인코딩
+
+| 옵션 | 동작 |
+| --- | --- |
 | `--extensions`, `--add-extensions` | `--extensions sql,xml`은 YAML에서 추가한 항목을 포함해 이전 목록 전체를 교체합니다. `--add-extensions custom`은 현재 목록에 추가합니다. 두 옵션을 함께 쓰면 교체 후 추가합니다. 점 없이 영문·숫자·밑줄·하이픈을 사용하며 대소문자를 구분하지 않습니다. |
 | `--include`, `--exclude` | 루트 기준 glob. 제외가 우선합니다. 기본 제외 폴더를 직접 추가해도 상위 루트에서 지정한 제외 규칙은 유지합니다. JSM 전용 이름인 `write-<UUID>`, `.<UUID>.part`, `application-<UUID>.json`, `verification-<UUID>.json`, `recovery-<UUID>.json`은 입력에서 제외됩니다. |
 | `-r`, `--reference-root` | 읽기 전용 파일 또는 폴더. 경로별 반복 지정 |
@@ -397,6 +415,11 @@ Windows PowerShell 5.1에서 한글 표준입력을 사용할 때는 먼저 `$Ou
 | `-C`, `--config` | YAML 파일 지정. 같은 옵션은 CLI 값 우선 |
 | `-G`, `--show-config` | `analyze`와 `convert`에서 기본값과 적용 설정 조회. SQL 입력·탐색·적용 없이 종료하며 경로와 매핑은 개수 또는 지정 여부만 표시한다. `java -jar jsm.jar analyze -G` 또는 `java -jar jsm.jar convert --show-config --config migration.yml --threads 2 --format json` |
 | `--threads` | 병렬 처리 수 상한. 대기 중이거나 처리 중인 파일의 크기 합이 JVM 최대 힙의 1/64을 넘으면 다음 파일 투입을 늦춥니다. 이 기준보다 큰 파일은 단독 처리하며 `max-file-bytes`는 별도로 적용합니다. |
+
+#### 적용과 출력
+
+| 옵션 | 동작 |
+| --- | --- |
 | `--output` | 새 작업 폴더 또는 명령별 출력 파일 |
 | `-n`, `--dry-run` / `-A`, `--apply` | `convert`의 미리보기(기본) 또는 명시적 적용. 한 가지를 지정하세요 |
 | `--plan`, `--journal` | 기존 작업의 계획·복구 기록 경로 |
