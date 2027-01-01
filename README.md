@@ -8,7 +8,56 @@
 
 </div>
 
-**Java SQL Migration Kit(JSM)**는 폴더 하나를 지정하면 SQL 파일, Java 문자열, MyBatis·iBATIS 매퍼에 흩어진 쿼리를 찾아 변환합니다. 직접 판단해야 할 항목은 이유와 함께 보고서에 모아 줍니다. DB 계정이나 서버 연결 없이 로컬에서 JAR 하나로 실행합니다.
+**Java SQL Migration Kit(JSM)**는 프로젝트 폴더에서 SQL 파일, Java 문자열, MyBatis·iBATIS 매퍼에 흩어진 쿼리를 찾아 대상 DB에 맞게 변환합니다.
+
+| JSM의 강점 | 프로젝트에서 달라지는 점 |
+| --- | --- |
+| **오프라인 실행** | DB 계정이나 서버 연결 없이 JAR 하나로 실행합니다. 소스 코드를 외부로 보낼 필요가 없습니다. |
+| **원문 보존** | 주석과 들여쓰기, 줄바꿈을 유지하고 필요한 구간만 수정합니다. Git diff에서 실제 변경에 집중할 수 있습니다. |
+| **의미 기반 변환** | 반환 타입과 정밀도, 컬럼 이름, 파라미터 순서를 대조합니다. 판단이 어려운 SQL은 원문을 유지하고 검토 사유를 남깁니다. |
+
+## 지원 데이터베이스
+
+**6종 DB 간 전체 30방향**을 지원합니다. Oracle · PostgreSQL · MySQL · MariaDB · SQL Server · Tibero
+
+<details>
+<summary>변환 방향 표와 적용 조건</summary>
+
+행은 원본 DB, 열은 대상 DB입니다.
+
+| 원본 ↓ / 대상 → | Oracle | PostgreSQL | MySQL | MariaDB | SQL Server | Tibero |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Oracle | — | ✓ | ✓ | ✓ | ✓ | ✓ |
+| PostgreSQL | ✓ | — | ✓ | ✓ | ✓ | ✓ |
+| MySQL | ✓ | ✓ | — | ✓ | ✓ | ✓ |
+| MariaDB | ✓ | ✓ | ✓ | — | ✓ | ✓ |
+| SQL Server | ✓ | ✓ | ✓ | ✓ | — | ✓ |
+| Tibero | ✓ | ✓ | ✓ | ✓ | ✓ | — |
+
+기존 파일에 직접 적용하려면 Windows 로컬 NTFS 또는 안전한 원자적 교체를 지원하는 Linux 경로를 사용하세요. JSM은 SQL을 정적으로 검증합니다. 실제 DB에서의 실행 결과는 운영 반영 전에 별도로 확인하세요.
+
+</details>
+
+## 아키텍처
+
+![JSM 공통 엔진이 파일과 DB 조건을 읽고 원문 위치와 SQL 의미를 분석한 뒤 검증 결과에 따라 변경 계획과 원문 유지로 나누는 과정](doc/images/engine.svg)
+
+CLI와 Java API는 **하나의 SQL 엔진**을 공유합니다. 엔진은 Java 호출부와 매퍼 ID, 공통 SQL 조각을 연결해 변경의 영향을 추적합니다. 변환한 쿼리는 대상 DB 문법으로 다시 읽고, 원본과 비교해 결과 컬럼과 파라미터가 달라지는지 확인합니다.
+
+<details>
+<summary><strong>개발자를 위한 소스 탐색</strong> · SQL을 읽고 검증한 뒤 파일에 반영하기까지</summary>
+
+| 단계 | 설계에서 중요한 점 | 구현 |
+| --- | --- | --- |
+| 원문 보존 | 원본 바이트와 문자 위치를 연결합니다. 수정하지 않는 구간은 원본 바이트를 복사합니다. | [SourceDocument](src/main/java/io/utililabs/jsm/source/SourceDocument.java) · [SqlLexer](src/main/java/io/utililabs/jsm/sql/SqlLexer.java) |
+| 의미 분석 | 값이 정의되고 사용되는 경로를 추적해 함수 입력과 결과 타입을 판단합니다. | [ValueFlow](src/main/java/io/utililabs/jsm/sql/ValueFlow.java) |
+| 변경 계획 | 원본과 대상의 방언을 구분하고 문장 안에서 바꿀 위치를 계산합니다. | [Dialect](src/main/java/io/utililabs/jsm/sql/Dialect.java) · [SqlEngine](src/main/java/io/utililabs/jsm/sql/SqlEngine.java) |
+| 독립 검증 | 변환 후보를 다시 파싱하고 토큰, 변경 범위, 결과 컬럼과 바인딩을 대조합니다. | [SqlVerifier](src/main/java/io/utililabs/jsm/sql/SqlVerifier.java) |
+| 적용과 복구 | 저장한 계획과 현재 파일을 대조하고 백업과 저널을 남겨 파일 단위로 복구합니다. | [PlanVerifier](src/main/java/io/utililabs/jsm/api/PlanVerifier.java) · [WriteTransaction](src/main/java/io/utililabs/jsm/api/WriteTransaction.java) |
+
+</details>
+
+[프레임워크별 처리](doc/USER-GUIDE.md#프레임워크별-처리) · [SQL 변환 규칙](doc/USER-GUIDE.md#sql-변환-규칙) · [파일과 데이터 보호](doc/USER-GUIDE.md#파일과-데이터-보호)
 
 ## Oracle → PostgreSQL 변환 예시
 
@@ -34,7 +83,7 @@ echo 'SELECT /* NUMBER */ CAST(12.50 AS NUMBER(9,2)) AS "Rate" FROM SYS.DUAL;' |
 
 ## Quick Start
 
-[Java 8 이상에서 JAR 준비하기](doc/USER-GUIDE.md#설치-및-무결성-확인) · `project`만 폴더나 파일 경로로 바꾸세요.
+[Java 8 이상에서 JAR를 준비](doc/USER-GUIDE.md#설치-및-무결성-확인)한 뒤 `project`만 원하는 경로로 바꾸세요. 아래 한 줄로 Oracle SQL을 PostgreSQL용으로 변환합니다.
 
 ```shell
 java -jar jsm.jar c -s "project" -f oracle -t postgresql -A
@@ -42,61 +91,13 @@ java -jar jsm.jar c -s "project" -f oracle -t postgresql -A
 
 > **`-A`는 원본에 바로 적용합니다.** 먼저 확인하려면 마지막 `-A`를 빼세요. 검토할 SQL이 있으면 기본적으로 전체 적용을 보류합니다.
 
-폴더는 하위 파일까지, 파일은 지정한 하나만 처리합니다. `APPLIED`가 표시되면 `git diff`로 확인하세요. [실행 보고서](doc/USER-GUIDE.md#실행-결과-확인)는 `.jsm/runs/<실행 ID>/report.html`에 저장됩니다.
+폴더를 지정하면 하위 파일까지, 파일을 지정하면 해당 파일만 처리합니다.
+
+- **변경 확인** · `APPLIED`가 표시되면 `git diff`로 수정된 줄을 확인하세요.
+- **검토 항목** · [실행 보고서](doc/USER-GUIDE.md#실행-결과-확인)에서 파일 위치와 검토 사유를 확인하세요. 기본 경로는 `.jsm/runs/<실행 ID>/report.html`입니다.
+- **원본 복구** · 적용 전에 만든 백업과 [복구 기록](doc/USER-GUIDE.md#원본으로-되돌리기)을 사용합니다.
 
 [파일 하나만 변환](doc/USER-GUIDE.md#sql-파일-하나만-바꾸기) · [상황별 명령 복사](doc/USER-GUIDE.md#상황별-명령-복사하기) · [전체 옵션](doc/USER-GUIDE.md#4-cli-명령)
-
-## JSM으로 무엇을 확인할 수 있나요?
-
-| 개발자가 확인할 질문 | JSM이 확인하는 내용 |
-| --- | --- |
-| **이 쿼리는 어디에서 쓰일까?** | Java 호출부와 매퍼 ID, 여러 쿼리가 공유하는 SQL 조각을 연결해 변경의 영향을 추적합니다. |
-| **결과를 기존 코드가 그대로 읽을 수 있을까?** | 함수 반환 타입과 정밀도, 컬럼 이름, 파라미터 순서와 동적 SQL 분기를 대조합니다. |
-| **무엇부터 검토하면 될까?** | 자동으로 바꾸기 어려운 SQL은 원문을 유지합니다. HTML·Excel 보고서에서 위치와 사유, 필요한 정보를 확인할 수 있습니다. |
-| **변경을 되돌릴 수 있을까?** | 적용 전 파일을 백업하고 변경 기록을 남깁니다. [복구](doc/USER-GUIDE.md#원본으로-되돌리기)할 때는 적용 뒤 편집한 내용이 있는지 먼저 확인합니다. |
-
-## 아키텍처
-
-![JSM 공통 엔진이 파일과 DB 조건을 읽고 원문 위치와 SQL 의미를 분석한 뒤 검증 결과에 따라 변경 계획과 원문 유지로 나누는 과정](doc/images/engine.svg)
-
-CLI와 Java API가 **같은 변환 엔진**을 사용합니다. 원본과 대상 DB에 맞는 문법 규칙을 각각 선택하고, 변환한 SQL을 대상 문법으로 다시 분석합니다. 실제 DB에 쿼리를 실행하지 않는 정적 검증입니다.
-
-<details>
-<summary><strong>개발자를 위한 소스 탐색</strong> · SQL을 읽고 검증한 뒤 파일에 반영하기까지</summary>
-
-| 단계 | 설계에서 중요한 점 | 구현 |
-| --- | --- | --- |
-| 원문 보존 | 원본 바이트와 문자 위치를 연결합니다. 수정하지 않는 구간은 원본 바이트를 복사합니다. | [SourceDocument](src/main/java/io/utililabs/jsm/source/SourceDocument.java) · [SqlLexer](src/main/java/io/utililabs/jsm/sql/SqlLexer.java) |
-| 의미 분석 | 값이 정의되고 사용되는 경로를 추적해 함수 입력과 결과 타입을 판단합니다. | [ValueFlow](src/main/java/io/utililabs/jsm/sql/ValueFlow.java) |
-| 변경 계획 | 원본과 대상의 방언을 구분하고 문장 안에서 바꿀 위치를 계산합니다. | [Dialect](src/main/java/io/utililabs/jsm/sql/Dialect.java) · [SqlEngine](src/main/java/io/utililabs/jsm/sql/SqlEngine.java) |
-| 독립 검증 | 변환 후보를 다시 파싱하고 토큰, 변경 범위, 결과 컬럼과 바인딩을 대조합니다. | [SqlVerifier](src/main/java/io/utililabs/jsm/sql/SqlVerifier.java) |
-| 적용과 복구 | 저장한 계획과 현재 파일을 대조하고 백업과 저널을 남겨 파일 단위로 복구합니다. | [PlanVerifier](src/main/java/io/utililabs/jsm/api/PlanVerifier.java) · [WriteTransaction](src/main/java/io/utililabs/jsm/api/WriteTransaction.java) |
-
-</details>
-
-[프레임워크별 처리](doc/USER-GUIDE.md#프레임워크별-처리) · [SQL 변환 규칙](doc/USER-GUIDE.md#sql-변환-규칙) · [파일과 데이터 보호](doc/USER-GUIDE.md#파일과-데이터-보호)
-
-## 지원 데이터베이스
-
-**6종 DB 간 전체 30방향**을 지원합니다. Oracle · PostgreSQL · MySQL · MariaDB · SQL Server · Tibero
-
-<details>
-<summary>변환 방향 표와 적용 조건</summary>
-
-행은 원본 DB, 열은 대상 DB입니다.
-
-| 원본 ↓ / 대상 → | Oracle | PostgreSQL | MySQL | MariaDB | SQL Server | Tibero |
-| --- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Oracle | — | ✓ | ✓ | ✓ | ✓ | ✓ |
-| PostgreSQL | ✓ | — | ✓ | ✓ | ✓ | ✓ |
-| MySQL | ✓ | ✓ | — | ✓ | ✓ | ✓ |
-| MariaDB | ✓ | ✓ | ✓ | — | ✓ | ✓ |
-| SQL Server | ✓ | ✓ | ✓ | ✓ | — | ✓ |
-| Tibero | ✓ | ✓ | ✓ | ✓ | ✓ | — |
-
-기존 파일에 직접 적용하려면 Windows 로컬 NTFS 또는 안전한 원자적 교체를 지원하는 Linux 경로를 사용하세요. JSM은 SQL을 정적으로 검증합니다. 실제 DB에서의 실행 결과는 운영 반영 전에 별도로 확인하세요.
-
-</details>
 
 ## 기능별 바로가기
 
