@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="208" viewBox="0 0 1100 208" role="img" aria-labelledby="title desc">
+  <title id="title">Java SQL Migration Kit (JSM)</title>
+  <desc id="desc">UtiliLabs · 여섯 데이터베이스를 연결하는 오프라인 SQL 변환 도구</desc>
+  <defs>
+    <linearGradient id="sky" x2="1" y2=".35">
+      <stop stop-color="#0b152a"/><stop offset=".6" stop-color="#102847"/><stop offset="1" stop-color="#0b414e"/>
+    </linearGradient>
+    <linearGradient id="ink" x2=".9" y2="1">
+      <stop stop-color="#87ffe1"/><stop offset="1" stop-color="#3bc7fc"/>
+    </linearGradient>
+    <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="11" cy="11" r="1" fill="#a6f0fc" opacity=".15"/>
+    </pattern>
+    <g id="db" stroke="#88eadd" stroke-width="1.8" fill="#113450">
+      <circle r="20" stroke="#387580" stroke-width="1"/>
+      <path d="M-9 -7V7a9 3.6 0 0 0 18 0V-7"/>
+      <path d="M-9 0a9 3.6 0 0 0 18 0" fill="none"/>
+      <ellipse cy="-7" rx="9" ry="3.6"/>
+    </g>
+  </defs>
+  <rect width="1100" height="208" rx="20" fill="url(#sky)"/>
+  <rect width="1100" height="208" rx="20" fill="url(#grid)"/>
+  <g transform="translate(50 43)" font-family="Segoe UI,Arial,sans-serif">
+    <path d="M0 9H26" stroke="#64e7d1" stroke-width="4"/>
+    <text x="39" y="15" font-size="17" font-weight="700" fill="#7ae9d5" letter-spacing="3">UTILILABS  /  JSM</text>
+    <text y="81" fill="#f1f8ff" font-size="55" font-weight="700" letter-spacing="-1.8">Java SQL Migration Kit</text>
+    <text y="121" font-size="18" font-weight="500" fill="#b3d2e6" letter-spacing=".9">6 databases  ·  30 directions  ·  Offline  ·  Java 8+</text>
+  </g>
+  <g stroke="#69c8db" stroke-width="1.4" opacity=".43">
+    <path d="M1042.0 104.0 L965.0 168.9"/>
+    <path d="M1042.0 104.0 L811.0 168.9"/>
+    <path d="M1042.0 104.0 L734.0 104.0"/>
+    <path d="M1042.0 104.0 L811.0 39.1"/>
+    <path d="M1042.0 104.0 L965.0 39.1"/>
+    <path d="M965.0 168.9 L811.0 168.9"/>
+    <path d="M965.0 168.9 L734.0 104.0"/>
+    <path d="M965.0 168.9 L811.0 39.1"/>
+    <path d="M965.0 168.9 L965.0 39.1"/>
+    <path d="M811.0 168.9 L734.0 104.0"/>
+    <path d="M811.0 168.9 L811.0 39.1"/>
+    <path d="M811.0 168.9 L965.0 39.1"/>
+    <path d="M734.0 104.0 L811.0 39.1"/>
+    <path d="M734.0 104.0 L965.0 39.1"/>
+    <path d="M811.0 39.1 L965.0 39.1"/>
+  </g>
+  <path d="M734 104L811 39.1H965L1042 104" stroke="#6cf9ce" fill="none" stroke-width="2.5"/>
+  <g>
+    <use href="#db" x="1042.0" y="104.0"/>
+    <use href="#db" x="965.0" y="168.9"/>
+    <use href="#db" x="811.0" y="168.9"/>
+    <use href="#db" x="734.0" y="104.0"/>
+    <use href="#db" x="811.0" y="39.1"/>
+    <use href="#db" x="965.0" y="39.1"/>
+  </g>
+  <g transform="translate(888 104)" stroke-linejoin="round">
+    <path d="M-46 9L0 33 46 9V22L0 46 -46 22Z" fill="#369bdc"/>
+    <path d="M-46 -9L0 15 46 -9V4L0 28 -46 4Z" fill="#46dacc"/>
+    <path d="M-46 -15L0 -39 46 -15 0 9Z" fill="url(#ink)"/>
+    <path d="M-19 -15h36l-8 -6m8 6l-8 6" stroke="#0c3049" stroke-width="4" stroke-linecap="round" fill="none"/>
+  </g>
+</svg>
