@@ -599,8 +599,7 @@ public final class Main implements Runnable {
 
         private static void requireOwnedReport(Path file,java.nio.file.attribute.BasicFileAttributes created) throws IOException {
             java.nio.file.attribute.BasicFileAttributes current=FileInput.identity(file);
-            if (created==null || !Objects.equals(created.fileKey(),current.fileKey()) ||
-                    !created.creationTime().equals(current.creationTime()))
+            if (!FileInput.sameWrittenFile(created,current))
                 throw new IOException("REPORT_TEMP_CHANGED");
         }
 

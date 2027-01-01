@@ -99,6 +99,20 @@ public final class FileInput {
         return attributes;
     }
 
+    /** Only for an exclusively created output across our own write.
+     * Older Unix providers use mtime for both timestamps when birth time
+     * is unavailable. Require the same file key even on that fallback.
+     * Read-only snapshots still use the full checkIdentity comparison.
+     */
+    public static boolean sameWrittenFile(BasicFileAttributes created,BasicFileAttributes current) {
+        if (created==null || current==null || !created.isRegularFile() || !current.isRegularFile() ||
+                created.fileKey()==null || !created.fileKey().equals(current.fileKey())) return false;
+        return created.creationTime().equals(current.creationTime()) ||
+                java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("unix") &&
+                created.creationTime().equals(created.lastModifiedTime()) &&
+                current.creationTime().equals(current.lastModifiedTime());
+    }
+
     public static void checkIdentity(BasicFileAttributes expected,BasicFileAttributes observed) throws IOException {
         if (expected==null || observed==null || !expected.isRegularFile() || !observed.isRegularFile() ||
                 !Objects.equals(expected.fileKey(),observed.fileKey()) ||

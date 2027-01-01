@@ -244,8 +244,7 @@ final class WriteJournal {
             }
             channel.force(true);
             BasicFileAttributes completed=WriteSet.identity(path);
-            if (!Objects.equals(completed.fileKey(),created.fileKey()) ||
-                    !completed.creationTime().equals(created.creationTime()) || completed.size()!=contents.length ||
+            if (!FileInput.sameWrittenFile(created,completed) || completed.size()!=contents.length ||
                     WriteSet.hasOtherLinks(path,false)) throw new IOException("SOURCE_CHANGED");
             return completed;
         } catch (IOException | RuntimeException failure) {
@@ -267,8 +266,7 @@ final class WriteJournal {
 
     private static void requireOwnedDigest(Path path,BasicFileAttributes created,int written,String expected) throws IOException {
         BasicFileAttributes current=WriteSet.identity(path);
-        if (!Objects.equals(current.fileKey(),created.fileKey()) ||
-                !current.creationTime().equals(created.creationTime()) || current.size()!=written ||
+        if (!FileInput.sameWrittenFile(created,current) || current.size()!=written ||
                 WriteSet.hasOtherLinks(path,false)) throw new IOException("SOURCE_CHANGED");
         if (!WriteSet.currentHash(path,written,current,()->false).equals(expected))
             throw new IOException("SOURCE_CHANGED");

@@ -164,9 +164,7 @@ final class WriteTransaction {
 
         private static void requireDraftIdentity(BasicFileAttributes created,BasicFileAttributes observed)
                 throws IOException {
-            if (!observed.isRegularFile() || created.fileKey()==null ||
-                    !created.fileKey().equals(observed.fileKey()) ||
-                    !created.creationTime().equals(observed.creationTime()))
+            if (!FileInput.sameWrittenFile(created,observed))
                 throw new IOException("STAGED_SOURCE_CHANGED");
         }
 

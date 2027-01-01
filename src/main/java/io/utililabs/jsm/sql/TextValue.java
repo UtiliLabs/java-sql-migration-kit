@@ -654,10 +654,11 @@ final class TextValue implements TypedValue {
         // A width-preserving input proof survives removal of edge
         // spaces. A short result by itself says nothing about the
         // declaration's unit, even if its current payload is ASCII.
+        boolean staticAscii=(op==Op.LITERAL || op==Op.NUMERIC_DISPLAY) && value!=null && asciiOnly();
         boolean boundedTrim=op==Op.TRIM && input!=null && input.value!=null &&
                 input.value.length()==length && input.asciiOnly() && value!=null && asciiOnly();
         if (length<1 || length>MAX_UNITS || used>length ||
-                !fixed && width==DialectProfile.TextWidth.UNCONFIRMED && used!=0 && length!=used && !boundedTrim)
+                !fixed && width==DialectProfile.TextWidth.UNCONFIRMED && used!=0 && length!=used && !boundedTrim && !staticAscii)
             throw new SqlProblem(fixed?"TEXT_FIXED_WIDTH_TRUNCATION_REQUIRED":"TEXT_RETURN_WIDTH_CONTRACT_REQUIRED",at);
         String padded=value;
         if (fixed && padded!=null && used<length) {
