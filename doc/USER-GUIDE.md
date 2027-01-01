@@ -1,18 +1,18 @@
 # Java SQL Migration Kit — 사용자 가이드
 
-[README로 돌아가기](../README.md) · [실행 JAR 받기](https://github.com/UtiliLabs/java-sql-migration-kit/releases/latest)
+[README로 돌아가기](../README.md) · [실행 JAR 받기](https://github.com/UtiliLabs/java-sql-migration-kit/releases/latest) · **[상황별 명령 복사하기](#상황별-명령-복사하기)**
 
 ## 기능별 바로가기
 
 | 하려는 작업 | 사용자 가이드 |
 | --- | --- |
 | 처음 실행하기 | [설치](#설치-및-무결성-확인) · [폴더 전체](#폴더-전체를-oracle에서-postgresql로-바꾸기) · [파일 하나](#sql-파일-하나만-바꾸기) · [미리보기](#원본을-유지하고-미리보기) |
-| 명령어와 옵션 찾기 | [명령어별 용도](#4-cli-명령) · [단축어 표](#명령어와-옵션-단축어) · [변환 옵션과 기본값](#변환-옵션과-기본값) |
+| 명령어와 옵션 찾기 | [복사용 예제](#상황별-명령-복사하기) · [명령어별 용도](#4-cli-명령) · [단축어 표](#명령어와-옵션-단축어) · [변환 옵션과 기본값](#변환-옵션과-기본값) |
 | 특정 파일만 선택하거나 폴더 제외하기 | [작업 경로 지정](#여러-폴더와-파일-지정하기) · [확장자·포함·제외 옵션](#파일-선택과-인코딩) |
-| 프로젝트 설정을 저장해 재사용하기 | [YAML 예제](#파일-탐색부터-보고서까지-설정하는-예제) · [설정 항목](#설정-항목) |
+| 프로젝트 설정을 저장해 재사용하기 | [간편 설정](#설정-파일로-반복-실행하기) · [YAML 전체 예제](#파일-탐색부터-보고서까지-설정하는-예제) · [설정 항목](#설정-항목) |
 | Java·MyBatis·iBATIS에서 SQL 찾기 | [파일 및 프로젝트 분석](#3-파일-및-프로젝트-분석) · [Java API](#6-java-api) |
 | DB별 변환 규칙 설정하기 | [지원 DB와 버전](#2-지원-db-및-의미-계약) · [테이블·컬럼 매핑](#스키마테이블컬럼-매핑) · [함수 매핑](#사용자-정의-함수-매핑) |
-| 적용 결과를 확인하거나 되돌리기 | [실행 결과 확인](#실행-결과-확인) · [보고서 읽기](#우선순위와-변경-검토) · [오류 해결](#10-오류-해결) · [적용 및 복구](#9-적용-및-복구) |
+| 적용 결과를 확인하거나 되돌리기 | [실행 결과 확인](#실행-결과-확인) · [보고서 읽기](#우선순위와-변경-검토) · [오류 해결](#10-오류-해결) · [계획 적용](#9-적용-및-복구) · [원본 복구](#원본으로-되돌리기) |
 | 개발 환경에 연결하기 | [스키마와 계획 검증](#7-로컬-스키마와-계획-검증) · [아키텍처와 보안](#11-아키텍처와-보안) · [빌드 및 배포](#12-빌드-및-배포) |
 
 ## 1. 실행 환경 및 기본 사용
@@ -42,7 +42,13 @@ sha256sum -c SHA256SUMS.txt && cp java-sql-migration-kit-0.1.0.jar jsm.jar
 
 ### 작업에 맞는 명령 선택
 
-`jsm.jar`가 있는 폴더에서 아래 예제 중 **원하는 작업 하나만** 실행하세요. 예제의 경로는 현재 폴더 기준입니다. 절대 경로도 쓸 수 있습니다.
+`jsm.jar`가 있는 폴더에서 원하는 작업의 명령 **한 줄만** 복사하세요. Windows PowerShell과 Linux 터미널에서 같은 명령을 사용합니다.
+
+- `"project"`를 실제 폴더나 파일 경로로 바꾸세요. 공백이 있어도 따옴표를 그대로 두면 됩니다.
+- `-f oracle`은 현재 DB, `-t postgresql`은 바꿀 DB입니다. Oracle에서 PostgreSQL로 옮긴다면 경로만 바꾸세요.
+- **원본을 바로 수정**하려면 `-A`를 붙입니다. **먼저 확인**하려면 `-A`를 빼세요.
+
+[폴더](#폴더-전체를-oracle에서-postgresql로-바꾸기) · [파일](#sql-파일-하나만-바꾸기) · [여러 경로](#여러-폴더와-파일-지정하기) · [미리보기](#원본을-유지하고-미리보기) · [제외·인코딩·보고서 옵션](#상황별-명령-복사하기)
 
 ### 폴더 전체를 Oracle에서 PostgreSQL로 바꾸기
 
@@ -120,8 +126,15 @@ java -jar jsm.jar convert --source "project" --from oracle --to postgresql --fro
 
 원본을 유지하거나 파일 시스템에서 원본 교체를 지원하지 않을 때 사용합니다. 다음 예시는 `project`를 분석하고 변경 파일만 `migrated`로 내보냅니다. 두 출력 경로는 새 경로로 지정하세요.
 
+**1. 새 계획 만들기 · 이미 계획이 있으면 생략하세요.**
+
 ```shell
 java -jar jsm.jar c -s project -f oracle -t postgresql -o .jsm/migration
+```
+
+**2. 변경 파일만 내보내기 · 계획 경로와 새 출력 폴더를 지정하세요.**
+
+```shell
 java -jar jsm.jar ap -p .jsm/migration/plan.json -o migrated
 ```
 
@@ -159,8 +172,15 @@ SQL Server의 `--from-version`과 `--to-version`에는 출시 연도 또는 JDBC
 
 `ls -f 원본DB -t 대상DB`로 해당 방향의 변환 규칙 후보와 전제를 조회합니다. 예를 들어 `java -jar jsm.jar ls -f tibero -t mariadb`는 Tibero에서 MariaDB로 가는 후보를 표시합니다. 역방향은 `java -jar jsm.jar ls -f mariadb -t tibero`로 조회합니다. `-F json`은 DB 기준 버전과 방향을 구조화하고, `e -r 규칙ID`는 적용 조건·검증 방법·시험 ID와 공식 문서 근거를 표시합니다. `java -jar jsm.jar e -r predicate.json-member -F json`에서 `testId`는 대표 시험, `testIds`는 대표 시험을 포함한 관련 시험 목록입니다. Java API의 `explain`은 목록을 공백으로 구분합니다. 시험 ID는 검증 항목을 식별하며 실행 결과는 별도로 확인합니다. 실제 변환은 입력의 DB 버전, 타입, 세션과 구문을 확인하고, 버전을 생략하면 `unspecified` 프로필을 사용합니다.
 
-```text
+**터미널에서 규칙 확인**
+
+```shell
 java -jar jsm.jar ls -f mysql --from-version 8.0.31 -t postgresql --to-version 16
+```
+
+**자동화에 사용할 JSON으로 확인**
+
+```shell
 java -jar jsm.jar dialects --from mysql --from-version 8.0.31 --to postgresql --to-version 16 --format json
 ```
 
@@ -305,10 +325,22 @@ Windows와 Linux에서 `java -jar jsm.jar c -C migration.yml` 또는 `java -jar 
 
 각 프로필의 `schema`에 원본 DDL 또는 JDBC 스냅샷을 지정할 수 있습니다. `schema-mapping`, `table-mapping`, `column-mapping`으로 해당 프로필의 객체 매핑을 설정합니다. 두 테이블이 같은 대상으로 연결되거나 매핑된 열이 기존 열과 충돌하면 해당 객체를 참조하는 문장을 보호합니다. 다른 객체만 사용하는 문장은 독립적으로 분석합니다. 적용 시에는 기본적으로 미해결 항목이 하나라도 있으면 전체 변경을 보류합니다. JSON의 `sourceProfiles`와 `statementSourceProfiles`에서 선택된 프로필을 확인하세요. Java API는 `MigrationRequest.Builder.sourceProfile(SourceProfile)`을 사용하며 `SourceProfile.files(glob, dialectProfile)`에 `inRoot`, `mapper`, `withSchema`, `withObjectMappings`를 추가할 수 있습니다.
 
+**두 폴더 함께 미리보기**
+
 ```shell
-java -jar jsm.jar c -s src -s doc -f oracle -t postgresql
-java -jar jsm.jar convert --source README.md --source doc/USER-GUIDE.md --from oracle --to postgresql
-java -jar jsm.jar c -s src -s README.md -r doc -f oracle -t postgresql
+java -jar jsm.jar c -s src -s mapper -f oracle -t postgresql
+```
+
+**지정한 파일 두 개만 미리보기**
+
+```shell
+java -jar jsm.jar convert --source "sql/orders.sql" --source "mapper/Customer.xml" --from oracle --to postgresql
+```
+
+**폴더와 파일을 분석하고 별도 폴더는 참조만 하기**
+
+```shell
+java -jar jsm.jar c -s src -s "sql/orders.sql" -r shared -f oracle -t postgresql
 ```
 
 상대경로의 `..` 앞에는 실제로 존재하는 일반 디렉터리를 지정하세요. 예를 들어 `common/../queries`의 `common`이 파일이나 링크이면 경로를 거부합니다. `doctor`로 새 출력 경로를 확인해도 폴더는 생성되지 않습니다.
@@ -380,9 +412,21 @@ Java properties의 `format: properties`는 역슬래시 이스케이프를 해�
 
 기본 확장자: `.sql`, `.xml`, `.java`, `.qry`, `.query`, `.hql`, `.jpql`, `.properties`, `.yaml`, `.yml`, `.json`. 확장자와 구조를 함께 확인하고 실제 SQL만 선택합니다. 기본 제외: `.git`, `.svn`, `.gradle`, `.idea`, `target`, `build`, `out`, `node_modules`, JSM 작업·백업·임시 경로. 소스와 테스트의 실제 쿼리는 포함됩니다. 링크는 기본 추적하지 않습니다.
 
-```powershell
+**Windows에서 매퍼 폴더의 확장자 목록 지정**
+
+```shell
 java -jar jsm.jar convert --source C:/dev/project/mapper --from oracle --to mysql --extensions xml,sql,qry --output .jsm/mapper
+```
+
+**사용자 확장자를 추가하고 vendor 폴더를 제외하며 공통 폴더는 참조만 하기**
+
+```shell
 java -jar jsm.jar convert --source C:/dev/project --from oracle --to postgresql --add-extensions custom --exclude '**/vendor/**' --reference-root C:/dev/shared --output .jsm/custom
+```
+
+**MS949로 작성된 파일 한 개 읽기**
+
+```shell
 java -jar jsm.jar convert --source C:/dev/project/legacy.sql --from oracle --to postgresql --encoding MS949 --output .jsm/legacy
 ```
 
@@ -392,7 +436,7 @@ MyBatis/iBATIS 매퍼, namespace, 공통 include, 동적 조건·반복 및 파�
 
 ## 4. CLI 명령
 
-[단축어 표](#명령어와-옵션-단축어) · [변환 옵션과 기본값](#변환-옵션과-기본값) · [파일 선택과 인코딩](#파일-선택과-인코딩) · [적용과 출력](#적용과-출력)
+[상황별 명령 복사하기](#상황별-명령-복사하기) · [단축어 표](#명령어와-옵션-단축어) · [변환 옵션과 기본값](#변환-옵션과-기본값) · [파일 선택과 인코딩](#파일-선택과-인코딩) · [적용과 출력](#적용과-출력)
 
 전체 명령은 `java -jar jsm.jar -h`, 변환 명령의 상세 옵션은 `java -jar jsm.jar c -h`로 확인하세요.
 
@@ -431,12 +475,124 @@ MyBatis/iBATIS 매퍼, namespace, 공통 include, 동적 조건·반복 및 파�
 
 PowerShell과 Linux 셸에서 아래 단축형과 전체형은 같은 표준입력 SQL을 분석합니다. 따옴표로 감싼 별칭과 주석 본문이 어떻게 보존되는지 결과의 `sql`에서 확인할 수 있습니다.
 
+**단축형으로 실행**
+
 ```shell
 echo 'SELECT CAST(7 AS BIGINT) AS [OrderId] /* 업무 ID */' | java -jar jsm.jar c -i -f sqlserver -t postgresql -F json --include-sql-text
+```
+
+**전체 이름으로 실행 · 위와 같은 동작입니다.**
+
+```shell
 echo 'SELECT CAST(7 AS BIGINT) AS [OrderId] /* 업무 ID */' | java -jar jsm.jar convert --stdin --from sqlserver --to postgresql --format json --include-sql-text
 ```
 
 Windows PowerShell 5.1에서 한글 표준입력을 사용할 때는 먼저 `$OutputEncoding = [Text.UTF8Encoding]::new($false)`를 실행합니다. 파일 입력에서는 `--encoding`으로 원본 인코딩을 지정할 수 있습니다.
+
+### 상황별 명령 복사하기
+
+아래 예제는 모두 **원본을 유지하는 미리보기**입니다. 원하는 제목을 펼쳐 한 줄을 복사하세요. 경로와 DB를 바꾸고, 원본에 바로 반영하려는 경우에만 맨 끝에 ` -A`를 붙이세요.
+
+<details>
+<summary>특정 폴더 제외</summary>
+
+`project` 아래의 `vendor` 폴더를 제외합니다. 다른 폴더를 빼려면 `vendor`만 바꾸세요.
+
+```shell
+java -jar jsm.jar c -s "project" -f oracle -t postgresql --exclude "**/vendor/**"
+```
+
+</details>
+
+<details>
+<summary>SQL과 XML만 선택</summary>
+
+기본 확장자 목록을 `sql,xml`로 교체합니다. 파일 종류를 추가하려면 다음 예제를 사용하세요.
+
+```shell
+java -jar jsm.jar c -s "project" -f oracle -t postgresql --extensions sql,xml
+```
+
+</details>
+
+<details>
+<summary>사내 쿼리 파일 추가</summary>
+
+기존 파일 종류를 유지하면서 `.custom`도 읽습니다. 확장자는 점 없이 적으세요.
+
+```shell
+java -jar jsm.jar c -s "project" -f oracle -t postgresql --add-extensions custom
+```
+
+</details>
+
+<details>
+<summary>공통 폴더는 참조만 하기</summary>
+
+`project`가 작업 대상입니다. `shared`는 적용할 때도 수정하지 않습니다.
+
+```shell
+java -jar jsm.jar c -s "project" -f oracle -t postgresql -r "shared"
+```
+
+</details>
+
+<details>
+<summary>한글이 깨지는 파일 읽기</summary>
+
+파일의 실제 인코딩이 MS949일 때 사용하세요. 인코딩이 다른 파일이 섞여 있다면 [파일별 YAML 설정](#파일-탐색부터-보고서까지-설정하는-예제)을 사용하세요.
+
+```shell
+java -jar jsm.jar c -s "project/legacy.sql" -f oracle -t postgresql -e MS949
+```
+
+</details>
+
+<details>
+<summary>보고서 위치 지정</summary>
+
+`reports/orders`를 아직 존재하지 않는 새 결과 폴더로 바꾸세요. 원본 SQL은 그대로 둡니다.
+
+```shell
+java -jar jsm.jar c -s "project" -f oracle -t postgresql -o "reports/orders"
+```
+
+</details>
+
+<details>
+<summary>변경 전후 차이 저장</summary>
+
+새 폴더에 원문이 포함된 패치를 저장합니다. 민감한 SQL이 있다면 공유하지 마세요.
+
+```shell
+java -jar jsm.jar c -s "project" -f oracle -t postgresql --preview-diff -o "reports/review"
+```
+
+</details>
+
+<details>
+<summary>진행 상황 자세히 보기</summary>
+
+상세 진행 내역을 표시합니다. 병렬 처리 수는 예시로 4개까지 허용합니다.
+
+```shell
+java -jar jsm.jar c -s "project" -f oracle -t postgresql --verbose --threads 4
+```
+
+</details>
+
+<details>
+<summary>자동화용 JSON 받기</summary>
+
+진행 표시를 끄고 표준 출력으로 JSON을 받습니다.
+
+```shell
+java -jar jsm.jar c -s "project" -f oracle -t postgresql -q -F json
+```
+
+</details>
+
+[설정 파일 재사용](#설정-파일로-반복-실행하기) · [계획 검증](#저장-계획-정적-검증) · [계획 적용](#9-적용-및-복구) · [복구](#원본으로-되돌리기)
 
 ### 변환 옵션과 기본값
 
@@ -484,12 +640,28 @@ Windows PowerShell 5.1에서 한글 표준입력을 사용할 때는 먼저 `$Ou
 
 `--stdin`은 경로 지정 및 적용과 함께 사용할 수 없습니다. SQL 원문 출력은 명시 동의가 필요합니다. 예시:
 
+**PowerShell에서 UTF-8 파일을 표준입력으로 보내기 · 출력에 SQL 원문이 포함됩니다.**
+
 ```powershell
 Get-Content -Raw -Encoding UTF8 query.sql | java -jar jsm.jar convert --stdin --from oracle --to postgresql --format json --include-sql-text
+```
+
+**Oracle → PostgreSQL 변환 규칙 조회**
+
+```shell
 java -jar jsm.jar dialects --from oracle --to postgresql
+```
+
+**지원 DB 목록을 JSON으로 조회**
+
+```shell
 java -jar jsm.jar ls -F json
+```
+
+**보고서의 규칙 ID로 상세 설명 조회**
+
+```shell
 java -jar jsm.jar explain --rule function.first-non-null --format json
-java -jar jsm.jar init-config --output migration.yml
 ```
 
 PowerShell에서 한글을 전달할 때는 표준입력 인코딩을 UTF-8로 설정하세요. 파일 경로 모드에서는 콘솔 인코딩과 관계없이 파일 charset을 직접 처리합니다.
@@ -501,6 +673,44 @@ PowerShell에서 한글을 전달할 때는 표준입력 인코딩을 UTF-8로 �
 `java -jar jsm.jar e -r query.row-limit`으로 일반 FETCH와 동점 행을 포함하는 FETCH의 버전 조건을 구분해 확인합니다. 구문별 조건이 등록된 규칙은 JSON의 `productionVersions`에 구문명과 DB별 조건을 제공합니다. `>=`는 서버 버전 하한, `BASELINE`은 기준 버전 계열, `PROFILE`은 이 구문에 별도 버전 하한이 없음을 뜻합니다. SQL Server의 버전 번호는 서버 주 버전입니다. Java API의 `session.explain(ruleId)`에서는 이 항목을 JSON 문자열로 반환합니다.
 
 ## 5. YAML 및 기본값
+
+### 설정 파일로 반복 실행하기
+
+매번 같은 폴더와 DB를 사용한다면 `jsm.jar` 옆에 `migration.yml`을 UTF-8로 저장하세요. 아래에서 경로와 DB 이름만 바꾸면 됩니다.
+
+```yaml
+source:
+  path: "project"
+migration:
+  from: oracle
+  to: postgresql
+```
+
+**원본을 유지하고 미리보기**
+
+```shell
+java -jar jsm.jar c -C migration.yml
+```
+
+**원본에 바로 적용하기** · 위 미리보기와 별개로 한 번만 실행하세요.
+
+```shell
+java -jar jsm.jar c -C migration.yml -A
+```
+
+**현재 설정만 확인하기** · 파일을 변환하지 않습니다.
+
+```shell
+java -jar jsm.jar convert --config migration.yml --show-config
+```
+
+**전체 설정 양식 만들기** · 처음부터 세부 옵션을 편집할 때 선택하세요. 기존 설정을 덮어쓰지 않도록 새 파일 이름을 사용합니다.
+
+```shell
+java -jar jsm.jar init-config --output migration-full.yml
+```
+
+### 설정 우선순위와 DB별 조건
 
 Tibero는 [테이블·열 이름의 128자 상한](https://technet.tmax.co.kr/upload/download/online/tibero/pver-20240502-000002/tibero_admin/chapter_04.html)을 인용부호를 해제한 실제 이름으로 확인합니다. 반환 별칭과 함수 이름은 각 용도의 제한을 따릅니다.
 
@@ -737,8 +947,15 @@ USE_PART account_key
 END_QUERY
 ```
 
-```sh
+**사용자 정의 파일 미리보기**
+
+```shell
 java -jar jsm.jar c -s named.qry -C migration.yml
+```
+
+**같은 작업의 결과를 JSON으로 받기**
+
+```shell
 java -jar jsm.jar convert --source named.qry --config migration.yml --format json
 ```
 
@@ -1120,8 +1337,15 @@ migration:
   to: postgresql
 ```
 
-```sh
+**설정 파일로 실행**
+
+```shell
 java -jar jsm.jar c -C migration.yml
+```
+
+**전체 이름으로 실행 · 위와 같은 동작입니다.**
+
+```shell
 java -jar jsm.jar convert --config migration.yml
 ```
 
@@ -1204,8 +1428,15 @@ java -jar jsm.jar convert --source ".\src" --from sqlserver --to postgresql --sc
 
 검증과 적용에서 `PLAN_REPLAY_MISMATCH`가 발생하면 JSON과 Java 결과의 `replayDifference`에서 처음 확인된 차이를 확인하세요. `FORMAT`·`RULES`는 계획 형식과 제품·규칙 버전, `ROOTS`·`FILE_TYPES`는 입력 범위와 유형, `PROFILE`·`CONFIGURATION`은 DB 프로필과 설정, `REFERENCES`·`ENTRIES`·`DIAGNOSTICS`는 참조·파일 해시와 변경 구간·진단에 해당합니다. `DIRECTION`은 변환 방향이 다른 경우이고 `REVERSE_DIRECTION`은 두 DB가 뒤바뀐 경우입니다. 역방향 변환은 새 계획으로 진행하세요. 원본 복원에는 적용 당시의 저널과 백업을 사용합니다. `NONE`은 재현 차이를 보고하지 않았다는 뜻이며 검증 통과 여부는 `verification`에서 확인합니다.
 
-```sh
+**별도 설정 없이 만든 계획 검증**
+
+```shell
 java -jar jsm.jar v -p .jsm/migration/plan.json
+```
+
+**YAML로 만든 계획 검증 · 처음 사용한 설정 파일을 지정하세요.**
+
+```shell
 java -jar jsm.jar verify --plan .jsm/migration/plan.json --config migration.yml
 ```
 
@@ -1257,8 +1488,15 @@ JSON의 `assessments` 및 XLSX·HTML의 **이전 우선순위**에서 차단, �
 
 이전 결과를 비교할 때는 같은 루트, DB 프로필, 규칙 버전과 설정을 사용하세요. `runId`는 실행별 식별자이며 `ruleVersion`은 제품 버전과 규칙 계약의 해시를 포함합니다. `limits`에서 실행에 사용한 제한값을 확인할 수 있습니다.
 
+**이전 보고서와 현재 보고서 비교**
+
 ```shell
 java -jar jsm.jar cmp -b before/report.json -c after/report.json
+```
+
+**더 오래된 보고서까지 포함해 비교**
+
+```shell
 java -jar jsm.jar compare --baseline before/report.json --current after/report.json --history earlier/report.json
 ```
 
@@ -1284,10 +1522,17 @@ SQL별 `reasons`는 해당 SQL과 소속 파일의 직접 원인입니다. `asse
 
 `assessmentTotals`는 루트·모듈·파일·방향·난이도·상태·의존 그룹·SQL 구조·기능·규칙·사유별 합계입니다. `summarize`는 선택 목록을 한 번 순회해 요청한 차원 순서로 집계하며 중복 차원은 한 번만 표시합니다. 목록이나 원소, 차원에 `null`을 전달하면 `IllegalArgumentException`이 발생합니다. 공유 정의, 참조 SQL, 수량 미확정 항목은 대상 SQL 수에서 분리합니다. 한 SQL에 여러 기능이나 규칙이 해당할 수 있으므로 서로 다른 기능의 합을 전체 SQL 수로 사용하지 마세요. Java에서는 `result.getAssessments()`, `result.getAssessmentTotals()` 또는 `result.selectAssessments(filter, order)`와 `MigrationResult.summarize(selection, MigrationResult.Dimension.FILE)`을 사용합니다.
 
-다음 예시는 Windows와 Linux에서 각각 새 출력 폴더를 만듭니다.
+두 명령은 같은 변경 내용을 서로 다른 새 폴더에 저장하는 예입니다. 하나만 선택하세요.
 
-```text
+**단축형으로 변경 내용 저장**
+
+```shell
 java -jar jsm.jar c -s src -f oracle -t postgresql -D -o review-short
+```
+
+**전체 이름으로 변경 내용 저장**
+
+```shell
 java -jar jsm.jar convert --source src --from oracle --to postgresql --preview-diff --output review-full
 ```
 
@@ -1363,11 +1608,21 @@ JSON의 `entries[].ranges[]`와 Java API의 `MigrationResult.Change`에서 SQL �
 
 ## 9. 적용 및 복구
 
-```bash
-java -jar jsm.jar ap -p .jsm/migration/plan.json
-git diff --stat
-git diff
+**이미 `-A`로 적용했다면 이 명령을 다시 실행하지 마세요.** [미리보기](#원본을-유지하고-미리보기)로 만든 계획을 나중에 원본에 반영할 때만 사용합니다. `-p` 뒤를 실제 `plan.json` 경로로 바꾸세요.
+
+**별도 설정 없이 만든 계획 적용**
+
+```shell
+java -jar jsm.jar ap -p ".jsm/migration/plan.json"
 ```
+
+**YAML로 만든 계획 적용** · 처음 사용한 설정 파일도 함께 지정하세요.
+
+```shell
+java -jar jsm.jar apply --plan ".jsm/migration/plan.json" --config migration.yml
+```
+
+적용 후 작업 저장소에서 `git diff --stat`으로 변경 파일 목록을, `git diff`로 변경 내용을 확인하세요. 적용을 되돌리려면 [원본으로 되돌리기](#원본으로-되돌리기)를 참고하세요.
 
 기존 Git 변경을 허용해도 작업 트리와 스테이징 영역을 각각 검사합니다. 앞부분에 행을 추가해 줄 번호가 달라져도 원래 인덱스의 수정 행과 겹치면 `GIT_PATCH_OVERLAP`으로 적용을 중단합니다. `git diff`와 `git diff --cached`로 두 범위를 확인하세요.
 
@@ -1389,12 +1644,23 @@ Git에서 `working-tree-encoding`을 사용하면 실제 파일 인코딩과 BOM
 
 원본을 유지하면서 변경 파일만 별도 폴더로 내보내려면 `java -jar jsm.jar ap -p .jsm/migration/plan.json -o ../migrated-jsm`을 실행합니다. 작업·참조 범위 밖의 새 폴더를 지정합니다. 내보내기 도중 예상하지 않은 경로나 파일 변경이 발견되면 결과 폴더를 게시하지 않습니다. `EXPORT_PATH_COLLISION` 또는 `EXPORT_CONTENT_CHANGED`가 표시되면 출력 경로와 `.jsm-export-<UUID>` 임시 폴더의 외부 변경을 확인하세요. 입력이 여러 루트라면 계획의 루트 ID 아래에 각 파일의 상대 경로를 유지합니다.
 
-복구 기록 경로는 적용 결과 JSON의 `journal`에서 확인합니다. PowerShell에서는 적용 결과를 변수로 받아 복구할 수 있습니다.
+### 원본으로 되돌리기
 
-```powershell
-$result = java -jar jsm.jar apply --plan .jsm/migration/plan.json --config migration.yml | ConvertFrom-Json
-if ($result.journal) { java -jar jsm.jar recover --journal $result.journal --config migration.yml }
+**복구를 실행하면 해당 작업으로 바뀐 파일이 적용 전 상태로 돌아갑니다.** 실행 폴더의 `application-*.json`에서 `journal` 값을 찾으세요. 아래 따옴표 안의 **경로 전체**를 그 값으로 바꿉니다. `plan.json`은 복구용 파일이 아닙니다.
+
+**별도 설정 없이 적용한 작업 복구**
+
+```shell
+java -jar jsm.jar rec -j ".jsm/migration/write-실행ID/journal.json"
 ```
+
+**YAML을 사용한 작업 복구** · 적용할 때 사용한 설정 파일을 지정하세요.
+
+```shell
+java -jar jsm.jar recover --journal ".jsm/migration/write-실행ID/journal.json" --config migration.yml
+```
+
+복구 결과의 `fileOutcomes`에서 `ORIGINAL_VERIFIED`를 확인하세요. 적용 이후 직접 편집한 파일이 있으면 복구가 보류될 수 있습니다.
 
 복구는 저널을 읽을 때의 해시와 파일별 복구 기록을 대조하고 첫 교체 전에 모든 대상에 보호 표시를 설정합니다. `RECOVERY_CANCELLED`가 나오면 저널과 백업을 유지하고 같은 복구 명령을 다시 실행하세요. `affectedFiles`는 이번 복구에서 교체한 파일 수입니다. `COMMIT_CLEANUP_REQUIRED`는 적용이 확정됐지만 보호 표시 정리가 끝나지 않은 상태입니다. 이때 `recover`를 실행하면 적용 전 원본으로 돌아갑니다.
 

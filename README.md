@@ -2,7 +2,7 @@
 
 폴더나 SQL 파일을 지정하면 다른 DB 문법에 맞게 쿼리를 바꿉니다. **DB 접속 없이** Java 코드와 MyBatis·iBATIS XML 안의 SQL도 찾아 변환합니다.
 
-**[상세 사용자 가이드](doc/USER-GUIDE.md#기능별-바로가기)** · [명령어와 옵션](doc/USER-GUIDE.md#4-cli-명령) · [실행 JAR 받기](https://github.com/UtiliLabs/java-sql-migration-kit/releases/latest)
+**[상세 사용자 가이드](doc/USER-GUIDE.md#기능별-바로가기)** · [상황별 명령 복사하기](doc/USER-GUIDE.md#상황별-명령-복사하기) · [명령어와 옵션](doc/USER-GUIDE.md#4-cli-명령) · [실행 JAR 받기](https://github.com/UtiliLabs/java-sql-migration-kit/releases/latest)
 
 ## Quick Start
 
@@ -23,8 +23,8 @@ java -jar jsm.jar c -s "project" -f oracle -t postgresql -A
 | 원하는 작업 | [상세 사용자 가이드](doc/USER-GUIDE.md) |
 | --- | --- |
 | 변환 대상 고르기 | [파일 하나](doc/USER-GUIDE.md#sql-파일-하나만-바꾸기) · [여러 경로와 DB 지정](doc/USER-GUIDE.md#여러-폴더와-파일-지정하기) · [파일 제외와 인코딩](doc/USER-GUIDE.md#파일-선택과-인코딩) |
-| 옵션과 설정 찾기 | [변환 옵션과 기본값](doc/USER-GUIDE.md#변환-옵션과-기본값) · [YAML 예제](doc/USER-GUIDE.md#파일-탐색부터-보고서까지-설정하는-예제) · [Java API](doc/USER-GUIDE.md#6-java-api) |
-| 결과 확인과 문제 해결 | [보고서 읽기](doc/USER-GUIDE.md#8-보고서-판정-및-종료코드) · [복구](doc/USER-GUIDE.md#9-적용-및-복구) · [오류 해결](doc/USER-GUIDE.md#10-오류-해결) |
+| 옵션과 설정 찾기 | [변환 옵션과 기본값](doc/USER-GUIDE.md#변환-옵션과-기본값) · [설정 파일 재사용](doc/USER-GUIDE.md#설정-파일로-반복-실행하기) · [Java API](doc/USER-GUIDE.md#6-java-api) |
+| 결과 확인과 문제 해결 | [보고서 읽기](doc/USER-GUIDE.md#8-보고서-판정-및-종료코드) · [복구](doc/USER-GUIDE.md#원본으로-되돌리기) · [오류 해결](doc/USER-GUIDE.md#10-오류-해결) |
 
 <details>
 <summary>전체 명령어와 저장한 계획 검증 예제</summary>
